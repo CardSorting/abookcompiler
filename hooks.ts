@@ -1,7 +1,170 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { WorkbookRegistry, Content, ChapterUnit, SectionUnit } from './types';
 import { DEFAULT_REGISTRY } from './constants';
 import { AIService } from './services';
+
+// --- Registry Modifiers (Pure Logic) ---
+
+const RegistryModifiers = {
+  addChapter: (registry: WorkbookRegistry): WorkbookRegistry => {
+    const newId = `ch_${Date.now()}`;
+    // Calculate next number based on manifest order length
+    const nextNum = registry.manifest.chapter_order.length + 1;
+    
+    const newChapter: ChapterUnit = {
+      chapter_id: newId,
+      chapter_number: nextNum,
+      title: "New Untitled Chapter",
+      chapter_objectives: ["Define chapter objectives"],
+      section_order: [],
+      chapter_exercise_ids: [],
+      review_question_ids: [],
+      status: "draft"
+    };
+
+    return {
+      ...registry,
+      chapters: { ...registry.chapters, [newId]: newChapter },
+      manifest: {
+        ...registry.manifest,
+        chapter_order: [...registry.manifest.chapter_order, newId]
+      }
+    };
+  },
+
+  deleteChapter: (registry: WorkbookRegistry, chapterId: string): WorkbookRegistry => {
+    // 1. Filter Manifest
+    const newChapterOrder = registry.manifest.chapter_order.filter(id => id !== chapterId);
+    
+    // 2. Prepare new maps
+    const newChapters = { ...registry.chapters };
+    const newSections = { ...registry.sections };
+    
+    // Remove target chapter
+    const targetChapter = newChapters[chapterId];
+    if (targetChapter) {
+        // Cleanup associated sections
+        targetChapter.section_order.forEach(sid => {
+            delete newSections[sid];
+        });
+    }
+    delete newChapters[chapterId];
+
+    // 3. Re-index remaining chapters
+    newChapterOrder.forEach((cid, index) => {
+        const chapter = newChapters[cid];
+        if (!chapter) return;
+
+        const newChNum = index + 1;
+
+        // Re-index sections within this chapter
+        const newSectionOrder: string[] = [];
+        const currentSectionOrder = chapter.section_order || [];
+
+        currentSectionOrder.forEach((sid, sIndex) => {
+            const section = newSections[sid];
+            // Safety Check: Ensure section exists before accessing properties
+            if (section) {
+                const newSecNum = `${newChNum}.${sIndex + 1}`;
+                if (section.section_number !== newSecNum) {
+                    newSections[sid] = { ...section, section_number: newSecNum };
+                }
+                newSectionOrder.push(sid);
+            }
+        });
+
+        // Update Chapter
+        newChapters[cid] = {
+            ...chapter,
+            chapter_number: newChNum,
+            section_order: newSectionOrder
+        };
+    });
+
+    return {
+        ...registry,
+        manifest: { ...registry.manifest, chapter_order: newChapterOrder },
+        chapters: newChapters,
+        sections: newSections
+    };
+  },
+
+  addSection: (registry: WorkbookRegistry, chapterId: string): WorkbookRegistry => {
+    const chapter = registry.chapters[chapterId];
+    if (!chapter) return registry;
+
+    const newId = `sec_${Date.now()}`;
+    const nextNum = `${chapter.chapter_number}.${chapter.section_order.length + 1}`;
+
+    const newSection: SectionUnit = {
+      section_id: newId,
+      chapter_id: chapterId,
+      section_number: nextNum,
+      title: "New Untitled Section",
+      subsection_order: [],
+      summary: "Section summary placeholder."
+    };
+
+    return {
+      ...registry,
+      sections: { ...registry.sections, [newId]: newSection },
+      chapters: {
+        ...registry.chapters,
+        [chapterId]: {
+          ...chapter,
+          section_order: [...chapter.section_order, newId]
+        }
+      }
+    };
+  },
+
+  deleteSection: (registry: WorkbookRegistry, sectionId: string): WorkbookRegistry => {
+    const section = registry.sections[sectionId];
+    if (!section) return registry; // Safety check
+
+    const { chapter_id } = section;
+    const chapter = registry.chapters[chapter_id];
+    
+    // Remove section from map
+    const newSections = { ...registry.sections };
+    delete newSections[sectionId];
+
+    // If chapter is missing, just return with deleted section
+    if (!chapter) return { ...registry, sections: newSections };
+
+    // Update Chapter Order
+    const oldOrder = chapter.section_order || [];
+    const newSectionOrder = oldOrder.filter(id => id !== sectionId);
+
+    // Re-index remaining sections in this chapter
+    const validSectionOrder: string[] = [];
+    newSectionOrder.forEach((sid, index) => {
+        const s = newSections[sid];
+        // Safety Check: Ensure section exists before accessing properties
+        if (s) {
+            const newNum = `${chapter.chapter_number}.${index + 1}`;
+            if (s.section_number !== newNum) {
+                newSections[sid] = { ...s, section_number: newNum };
+            }
+            validSectionOrder.push(sid);
+        }
+    });
+
+    const newChapters = {
+        ...registry.chapters,
+        [chapter_id]: {
+            ...chapter,
+            section_order: validSectionOrder
+        }
+    };
+
+    return {
+        ...registry,
+        chapters: newChapters,
+        sections: newSections
+    };
+  }
+};
 
 // --- Hook for Registry Management ---
 
@@ -49,82 +212,14 @@ export const useWorkbookRegistry = () => {
     }));
   };
 
-  // --- Structural Editing ---
+  // --- Structural Editing Wrappers ---
 
   const addChapter = () => {
-    const newId = `ch_${Date.now()}`;
-    const nextNum = registry.manifest.chapter_order.length + 1;
-    
-    const newChapter: ChapterUnit = {
-      chapter_id: newId,
-      chapter_number: nextNum,
-      title: "New Untitled Chapter",
-      chapter_objectives: ["Define chapter objectives"],
-      section_order: [],
-      chapter_exercise_ids: [],
-      review_question_ids: [],
-      status: "draft"
-    };
-
-    setRegistry(prev => ({
-      ...prev,
-      chapters: { ...prev.chapters, [newId]: newChapter },
-      manifest: {
-        ...prev.manifest,
-        chapter_order: [...prev.manifest.chapter_order, newId]
-      }
-    }));
+    setRegistry(prev => RegistryModifiers.addChapter(prev));
   };
 
   const deleteChapter = (chapterId: string) => {
-    setRegistry(prev => {
-        // 1. Remove chapter from manifest order
-        const newChapterOrder = prev.manifest.chapter_order.filter(id => id !== chapterId);
-        
-        // 2. Clone maps to mutate
-        const newChapters = { ...prev.chapters };
-        delete newChapters[chapterId];
-        const newSections = { ...prev.sections };
-
-        // 3. Cleanup sections belonging to deleted chapter
-        const deletedChapter = prev.chapters[chapterId];
-        if (deletedChapter) {
-            deletedChapter.section_order.forEach(sid => {
-                delete newSections[sid];
-                // Note: ideally we also delete subsections, but sections are the primary link here
-            });
-        }
-
-        // 4. Re-index remaining chapters and their section numbers
-        newChapterOrder.forEach((cid, index) => {
-            const newChNum = index + 1;
-            const ch = newChapters[cid];
-            
-            // Update Chapter Number
-            newChapters[cid] = { ...ch, chapter_number: newChNum };
-            
-            // Update Section Numbers for this chapter (e.g. 2.1 -> 1.1)
-            newChapters[cid].section_order.forEach((sid, sIndex) => {
-                const sec = newSections[sid];
-                if (sec) {
-                    newSections[sid] = {
-                        ...sec,
-                        section_number: `${newChNum}.${sIndex + 1}`
-                    };
-                }
-            });
-        });
-
-        return {
-            ...prev,
-            manifest: {
-                ...prev.manifest,
-                chapter_order: newChapterOrder
-            },
-            chapters: newChapters,
-            sections: newSections
-        };
-    });
+    setRegistry(prev => RegistryModifiers.deleteChapter(prev, chapterId));
   };
 
   const updateChapterTitle = (chapterId: string, title: string) => {
@@ -141,73 +236,11 @@ export const useWorkbookRegistry = () => {
   };
 
   const addSection = (chapterId: string) => {
-    const chapter = registry.chapters[chapterId];
-    if (!chapter) return;
-
-    const newId = `sec_${Date.now()}`;
-    const nextNum = `${chapter.chapter_number}.${chapter.section_order.length + 1}`;
-
-    const newSection: SectionUnit = {
-      section_id: newId,
-      chapter_id: chapterId,
-      section_number: nextNum,
-      title: "New Untitled Section",
-      subsection_order: [],
-      summary: "Section summary placeholder."
-    };
-
-    setRegistry(prev => ({
-      ...prev,
-      sections: { ...prev.sections, [newId]: newSection },
-      chapters: {
-        ...prev.chapters,
-        [chapterId]: {
-          ...prev.chapters[chapterId],
-          section_order: [...prev.chapters[chapterId].section_order, newId]
-        }
-      }
-    }));
+    setRegistry(prev => RegistryModifiers.addSection(prev, chapterId));
   };
 
   const deleteSection = (sectionId: string) => {
-      setRegistry(prev => {
-          const section = prev.sections[sectionId];
-          if (!section) return prev;
-          
-          const chapterId = section.chapter_id;
-          const chapter = prev.chapters[chapterId];
-          
-          // 1. Remove from chapter's section_order
-          const newSectionOrder = chapter.section_order.filter(id => id !== sectionId);
-          
-          // 2. Update chapter with new order
-          const newChapters = {
-              ...prev.chapters,
-              [chapterId]: {
-                  ...chapter,
-                  section_order: newSectionOrder
-              }
-          };
-
-          // 3. Remove section object
-          const newSections = { ...prev.sections };
-          delete newSections[sectionId];
-
-          // 4. Re-index sibling sections
-          newSectionOrder.forEach((sid, index) => {
-              const sec = newSections[sid];
-              const expectedNum = `${chapter.chapter_number}.${index + 1}`;
-              if (sec.section_number !== expectedNum) {
-                  newSections[sid] = { ...sec, section_number: expectedNum };
-              }
-          });
-
-          return {
-              ...prev,
-              chapters: newChapters,
-              sections: newSections
-          };
-      });
+    setRegistry(prev => RegistryModifiers.deleteSection(prev, sectionId));
   };
 
   const updateSectionTitle = (sectionId: string, title: string) => {
@@ -226,16 +259,13 @@ export const useWorkbookRegistry = () => {
   const importUnit = (jsonString: string): { success: boolean, message: string } => {
     let parsed: any;
     try {
-      // Attempt 1: Direct Parse
       parsed = JSON.parse(jsonString);
     } catch (e) {
-      // Attempt 2: Extract JSON substring if surrounded by text
       const jsonMatch = jsonString.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
       if (jsonMatch) {
          try {
              parsed = JSON.parse(jsonMatch[0]);
          } catch (e2) {
-             // Attempt 3: Try to wrap concatenated objects e.g. {...} {...} into an array
              const fixed = `[${jsonString.replace(/\}\s*\{/g, '},{')}]`;
              try {
                  const fixedMatch = fixed.match(/\[[\s\S]*\]/);
@@ -249,7 +279,6 @@ export const useWorkbookRegistry = () => {
       }
     }
     
-    // Normalize to array
     const units = Array.isArray(parsed) ? parsed : [parsed];
     let updateCount = 0;
 
@@ -359,7 +388,6 @@ export const useWorkbookRegistry = () => {
     return { success: true, message: `Imported ${updateCount} units successfully.` };
   };
 
-  // Full replacement (e.g., from JSON load)
   const loadRegistry = (newRegistry: WorkbookRegistry) => {
     setRegistry(newRegistry);
   };
