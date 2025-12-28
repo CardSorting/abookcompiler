@@ -80,7 +80,8 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                    <div className="flex items-center gap-3">
                      <span className="text-xs font-mono text-gray-400">{ch.chapter_id}</span>
                      <button 
-                       onClick={() => {
+                       onClick={(e) => {
+                           e.stopPropagation();
                            if(confirm("Are you sure you want to delete this chapter? All contained sections will be lost.")) {
                                onDeleteChapter(chId);
                            }
@@ -115,7 +116,10 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                              </div>
                           </div>
                           <button 
-                             onClick={() => onDeleteSection(secId)}
+                             onClick={(e) => {
+                                 e.stopPropagation();
+                                 onDeleteSection(secId);
+                             }}
                              className="opacity-0 group-hover/item:opacity-100 p-1.5 text-gray-300 hover:text-red-500 rounded transition-all"
                           >
                              <Trash2 size={14} />

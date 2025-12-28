@@ -53,7 +53,7 @@ export const useWorkbookRegistry = () => {
 
   const addChapter = () => {
     const newId = `ch_${Date.now()}`;
-    const nextNum = Object.keys(registry.chapters).length + 1;
+    const nextNum = registry.manifest.chapter_order.length + 1;
     
     const newChapter: ChapterUnit = {
       chapter_id: newId,
@@ -81,9 +81,39 @@ export const useWorkbookRegistry = () => {
         // 1. Remove chapter from manifest order
         const newChapterOrder = prev.manifest.chapter_order.filter(id => id !== chapterId);
         
-        // 2. Remove chapter object
+        // 2. Clone maps to mutate
         const newChapters = { ...prev.chapters };
         delete newChapters[chapterId];
+        const newSections = { ...prev.sections };
+
+        // 3. Cleanup sections belonging to deleted chapter
+        const deletedChapter = prev.chapters[chapterId];
+        if (deletedChapter) {
+            deletedChapter.section_order.forEach(sid => {
+                delete newSections[sid];
+                // Note: ideally we also delete subsections, but sections are the primary link here
+            });
+        }
+
+        // 4. Re-index remaining chapters and their section numbers
+        newChapterOrder.forEach((cid, index) => {
+            const newChNum = index + 1;
+            const ch = newChapters[cid];
+            
+            // Update Chapter Number
+            newChapters[cid] = { ...ch, chapter_number: newChNum };
+            
+            // Update Section Numbers for this chapter (e.g. 2.1 -> 1.1)
+            newChapters[cid].section_order.forEach((sid, sIndex) => {
+                const sec = newSections[sid];
+                if (sec) {
+                    newSections[sid] = {
+                        ...sec,
+                        section_number: `${newChNum}.${sIndex + 1}`
+                    };
+                }
+            });
+        });
 
         return {
             ...prev,
@@ -91,7 +121,8 @@ export const useWorkbookRegistry = () => {
                 ...prev.manifest,
                 chapter_order: newChapterOrder
             },
-            chapters: newChapters
+            chapters: newChapters,
+            sections: newSections
         };
     });
   };
@@ -144,19 +175,32 @@ export const useWorkbookRegistry = () => {
           if (!section) return prev;
           
           const chapterId = section.chapter_id;
+          const chapter = prev.chapters[chapterId];
           
-          // 1. Remove section from chapter's section_order
+          // 1. Remove from chapter's section_order
+          const newSectionOrder = chapter.section_order.filter(id => id !== sectionId);
+          
+          // 2. Update chapter with new order
           const newChapters = {
               ...prev.chapters,
               [chapterId]: {
-                  ...prev.chapters[chapterId],
-                  section_order: prev.chapters[chapterId].section_order.filter(id => id !== sectionId)
+                  ...chapter,
+                  section_order: newSectionOrder
               }
           };
 
-          // 2. Remove section object
+          // 3. Remove section object
           const newSections = { ...prev.sections };
           delete newSections[sectionId];
+
+          // 4. Re-index sibling sections
+          newSectionOrder.forEach((sid, index) => {
+              const sec = newSections[sid];
+              const expectedNum = `${chapter.chapter_number}.${index + 1}`;
+              if (sec.section_number !== expectedNum) {
+                  newSections[sid] = { ...sec, section_number: expectedNum };
+              }
+          });
 
           return {
               ...prev,
