@@ -86,7 +86,8 @@ const App = () => {
   } = useWorkbookRegistry();
 
   // Navigation State for Drafting
-  const [activeChapterId, setActiveChapterId] = useState<string>(DEFAULT_REGISTRY.manifest.chapter_order[0]);
+  // Initialize with empty string if no chapters exist
+  const [activeChapterId, setActiveChapterId] = useState<string>(DEFAULT_REGISTRY.manifest.chapter_order[0] || "");
   const [isFrontMatter, setIsFrontMatter] = useState(false);
   const [isBackMatter, setIsBackMatter] = useState(false);
 
