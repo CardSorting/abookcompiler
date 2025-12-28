@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutList, Layers, Plus, Trash2, Import, X, Check } from 'lucide-react';
+import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle } from 'lucide-react';
 import { WorkbookRegistry } from '../types';
 
 interface StructureEditorProps {
@@ -10,7 +10,7 @@ interface StructureEditorProps {
   onAddSection: (chapterId: string) => void;
   onDeleteSection: (id: string) => void;
   onUpdateSectionTitle: (id: string, title: string) => void;
-  onImportUnit: (json: string) => boolean;
+  onImportUnit: (json: string) => { success: boolean, message: string };
 }
 
 export const StructureEditor: React.FC<StructureEditorProps> = ({ 
@@ -25,19 +25,17 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
 }) => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importText, setImportText] = useState("");
-  const [importStatus, setImportStatus] = useState<"idle" | "success" | "error">("idle");
+  const [importResult, setImportResult] = useState<{ success: boolean, message: string } | null>(null);
 
   const handleImport = () => {
-      const success = onImportUnit(importText);
-      if (success) {
-          setImportStatus("success");
+      const result = onImportUnit(importText);
+      setImportResult(result);
+      if (result.success) {
           setTimeout(() => {
               setIsImportModalOpen(false);
               setImportText("");
-              setImportStatus("idle");
-          }, 1000);
-      } else {
-          setImportStatus("error");
+              setImportResult(null);
+          }, 1500);
       }
   };
 
@@ -168,14 +166,14 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                         placeholder='{"chapter_unit": { ... }}'
                         className="flex-1 w-full border border-gray-300 rounded-lg p-4 font-mono text-xs text-gray-700 bg-gray-50 focus:bg-white focus:border-academic-500 outline-none resize-none"
                     />
-                    {importStatus === 'error' && (
-                        <div className="text-red-600 text-sm font-medium bg-red-50 p-2 rounded border border-red-100">
-                            Invalid JSON format or unrecognized unit structure.
+                    {importResult && !importResult.success && (
+                        <div className="text-red-600 text-sm font-medium bg-red-50 p-2 rounded border border-red-100 flex items-center gap-2">
+                            <AlertCircle size={16} /> {importResult.message}
                         </div>
                     )}
-                    {importStatus === 'success' && (
+                    {importResult && importResult.success && (
                          <div className="text-green-600 text-sm font-medium bg-green-50 p-2 rounded border border-green-100 flex items-center gap-2">
-                             <Check size={14} /> Unit imported successfully!
+                             <Check size={14} /> {importResult.message}
                          </div>
                     )}
                 </div>

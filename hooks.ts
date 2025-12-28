@@ -179,13 +179,39 @@ export const useWorkbookRegistry = () => {
       }));
   };
 
-  const importUnit = (jsonString: string): boolean => {
+  const importUnit = (jsonString: string): { success: boolean, message: string } => {
+    let parsed: any;
     try {
-      const parsed = JSON.parse(jsonString);
-      
-      setRegistry(prev => {
+      // Attempt 1: Direct Parse
+      parsed = JSON.parse(jsonString);
+    } catch (e) {
+      // Attempt 2: Extract JSON substring if surrounded by text
+      const jsonMatch = jsonString.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+      if (jsonMatch) {
+         try {
+             parsed = JSON.parse(jsonMatch[0]);
+         } catch (e2) {
+             // Attempt 3: Try to wrap concatenated objects e.g. {...} {...} into an array
+             const fixed = `[${jsonString.replace(/\}\s*\{/g, '},{')}]`;
+             try {
+                 const fixedMatch = fixed.match(/\[[\s\S]*\]/);
+                 parsed = JSON.parse(fixedMatch ? fixedMatch[0] : fixed);
+             } catch(e3) {
+                 return { success: false, message: "Invalid JSON format." };
+             }
+         }
+      } else {
+         return { success: false, message: "No JSON found in input." };
+      }
+    }
+    
+    // Normalize to array
+    const units = Array.isArray(parsed) ? parsed : [parsed];
+    let updateCount = 0;
+
+    setRegistry(prev => {
         const next = { ...prev };
-        // Deep copy nested structures we intend to mutate
+        // Deep copies of mutable structures
         next.manifest = { ...prev.manifest, chapter_order: [...prev.manifest.chapter_order], glossary_ids: [...prev.manifest.glossary_ids] };
         next.chapters = { ...prev.chapters };
         next.sections = { ...prev.sections };
@@ -194,79 +220,99 @@ export const useWorkbookRegistry = () => {
         next.review_questions = { ...prev.review_questions };
         next.glossary = { ...prev.glossary };
 
-        // 1. Chapter Unit
-        if (parsed.chapter_unit) {
-            const u = parsed.chapter_unit;
-            next.chapters[u.chapter_id] = u;
-            if (!next.manifest.chapter_order.includes(u.chapter_id)) {
-                next.manifest.chapter_order.push(u.chapter_id);
-            }
-        }
+        units.forEach((unitObj: any) => {
+             // 1. Chapter
+             if (unitObj.chapter_unit) {
+                 const u = unitObj.chapter_unit;
+                 if(!u.section_order) u.section_order = [];
+                 if(!u.chapter_exercise_ids) u.chapter_exercise_ids = [];
+                 if(!u.review_question_ids) u.review_question_ids = [];
+                 
+                 next.chapters[u.chapter_id] = u;
+                 if (!next.manifest.chapter_order.includes(u.chapter_id)) {
+                     next.manifest.chapter_order.push(u.chapter_id);
+                 }
+                 updateCount++;
+             }
+             
+             // 2. Section
+             if (unitObj.section_unit) {
+                 const u = unitObj.section_unit;
+                 if(!u.subsection_order) u.subsection_order = [];
+                 
+                 next.sections[u.section_id] = u;
+                 const ch = next.chapters[u.chapter_id];
+                 if (ch) {
+                     const currentCh = next.chapters[u.chapter_id];
+                     if (!currentCh.section_order.includes(u.section_id)) {
+                         next.chapters[u.chapter_id] = {
+                             ...currentCh,
+                             section_order: [...currentCh.section_order, u.section_id]
+                         };
+                     }
+                 }
+                 updateCount++;
+             }
 
-        // 2. Section Unit
-        if (parsed.section_unit) {
-            const u = parsed.section_unit;
-            next.sections[u.section_id] = u;
-            const ch = next.chapters[u.chapter_id];
-            if (ch) {
-                const newCh = { ...ch, section_order: [...ch.section_order] };
-                if (!newCh.section_order.includes(u.section_id)) {
-                    newCh.section_order.push(u.section_id);
-                }
-                next.chapters[u.chapter_id] = newCh;
-            }
-        }
+             // 3. Subsection
+             if (unitObj.subsection_unit) {
+                 const u = unitObj.subsection_unit;
+                 if(!u.exercise_ids) u.exercise_ids = [];
 
-        // 3. Subsection Unit
-        if (parsed.subsection_unit) {
-            const u = parsed.subsection_unit;
-            next.subsections[u.subsection_id] = u;
-            const sec = next.sections[u.section_id];
-            if (sec) {
-                const newSec = { ...sec, subsection_order: [...sec.subsection_order] };
-                if (!newSec.subsection_order.includes(u.subsection_id)) {
-                    newSec.subsection_order.push(u.subsection_id);
-                }
-                next.sections[u.section_id] = newSec;
-            }
-        }
+                 next.subsections[u.subsection_id] = u;
+                 const sec = next.sections[u.section_id];
+                 if (sec) {
+                     const currentSec = next.sections[u.section_id];
+                     if (!currentSec.subsection_order.includes(u.subsection_id)) {
+                         next.sections[u.section_id] = {
+                             ...currentSec,
+                             subsection_order: [...currentSec.subsection_order, u.subsection_id]
+                         };
+                     }
+                 }
+                 updateCount++;
+             }
 
-        // 4. Exercise Unit
-        if (parsed.exercise_unit) {
-            const u = parsed.exercise_unit;
-            next.exercises[u.exercise_id] = u;
-        }
+             // 4. Exercise
+             if (unitObj.exercise_unit) {
+                 const u = unitObj.exercise_unit;
+                 next.exercises[u.exercise_id] = u;
+                 updateCount++;
+             }
 
-        // 5. Review Question Unit
-        if (parsed.review_question_unit) {
-            const u = parsed.review_question_unit;
-            next.review_questions[u.review_question_id] = u;
-            const ch = next.chapters[u.chapter_id];
-            if (ch) {
-                const newCh = { ...ch, review_question_ids: [...ch.review_question_ids] };
-                if (!newCh.review_question_ids.includes(u.review_question_id)) {
-                    newCh.review_question_ids.push(u.review_question_id);
-                }
-                next.chapters[u.chapter_id] = newCh;
-            }
-        }
-
-        // 6. Glossary Unit
-        if (parsed.glossary_unit) {
-            const u = parsed.glossary_unit;
-            next.glossary[u.glossary_id] = u;
-            if (!next.manifest.glossary_ids.includes(u.glossary_id)) {
-                next.manifest.glossary_ids.push(u.glossary_id);
-            }
-        }
-
+             // 5. Review Question
+             if (unitObj.review_question_unit) {
+                 const u = unitObj.review_question_unit;
+                 next.review_questions[u.review_question_id] = u;
+                 const ch = next.chapters[u.chapter_id];
+                 if (ch) {
+                    const currentCh = next.chapters[u.chapter_id];
+                    if (!currentCh.review_question_ids.includes(u.review_question_id)) {
+                         next.chapters[u.chapter_id] = {
+                             ...currentCh,
+                             review_question_ids: [...currentCh.review_question_ids, u.review_question_id]
+                         };
+                    }
+                 }
+                 updateCount++;
+             }
+             
+             // 6. Glossary
+             if (unitObj.glossary_unit) {
+                 const u = unitObj.glossary_unit;
+                 next.glossary[u.glossary_id] = u;
+                 if(!next.manifest.glossary_ids.includes(u.glossary_id)) {
+                     next.manifest.glossary_ids.push(u.glossary_id);
+                 }
+                 updateCount++;
+             }
+        });
+        
         return next;
-      });
-      return true;
-    } catch (e) {
-      console.error("Import failed", e);
-      return false;
-    }
+    });
+    
+    if (updateCount === 0) return { success: false, message: "No recognized units found." };
+    return { success: true, message: `Imported ${updateCount} units successfully.` };
   };
 
   // Full replacement (e.g., from JSON load)
