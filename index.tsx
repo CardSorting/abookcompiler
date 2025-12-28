@@ -75,7 +75,14 @@ const App = () => {
     updateAuthor, 
     updateInstitution, 
     updateEpistemicStatus,
-    updateSubsectionContent 
+    updateSubsectionContent,
+    addChapter,
+    deleteChapter,
+    updateChapterTitle,
+    addSection,
+    deleteSection,
+    updateSectionTitle,
+    importUnit
   } = useWorkbookRegistry();
 
   // Navigation State for Drafting
@@ -121,7 +128,18 @@ const App = () => {
           />
         );
       case 1:
-        return <StructureEditor registry={registry} />;
+        return (
+            <StructureEditor 
+                registry={registry} 
+                onAddChapter={addChapter}
+                onDeleteChapter={deleteChapter}
+                onUpdateChapterTitle={updateChapterTitle}
+                onAddSection={addSection}
+                onDeleteSection={deleteSection}
+                onUpdateSectionTitle={updateSectionTitle}
+                onImportUnit={importUnit}
+            />
+        );
       case 2:
         return (
           <DraftingWorkspace 
