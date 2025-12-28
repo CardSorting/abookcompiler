@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle } from 'lucide-react';
+import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book } from 'lucide-react';
 import { WorkbookRegistry } from '../types';
 
 interface StructureEditorProps {
@@ -40,7 +40,7 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-fade-in p-6 relative">
+    <div className="max-w-5xl mx-auto animate-fade-in p-6 relative pb-20">
       <div className="flex justify-between items-end mb-6">
         <div>
           <h2 className="text-2xl font-serif font-bold text-academic-900">Workbook Skeleton</h2>
@@ -60,6 +60,28 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
       </div>
 
       <div className="grid gap-6">
+        
+        {/* Front Matter Block */}
+        <div className="bg-academic-50 rounded-lg shadow-sm border border-academic-100 overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div className="p-4 flex items-center gap-3 border-b border-academic-100">
+                <div className="w-8 h-8 rounded bg-academic-200 flex items-center justify-center text-academic-800 shrink-0">
+                    <BookOpen size={18} />
+                </div>
+                <div>
+                    <h3 className="font-bold text-academic-900">Front Matter</h3>
+                    <p className="text-xs text-academic-600">Standard Introductory Protocol</p>
+                </div>
+            </div>
+            <div className="p-4 flex gap-2 flex-wrap">
+                {['Title Page', 'Preface', 'Learning Objectives', 'Usage Instructions'].map((item) => (
+                    <span key={item} className="px-2 py-1 bg-white border border-academic-200 rounded text-xs text-academic-700 font-medium shadow-sm">
+                        {item}
+                    </span>
+                ))}
+            </div>
+        </div>
+
+        {/* Chapters */}
         {registry.manifest.chapter_order.map((chId) => {
            const ch = registry.chapters[chId];
            if (!ch) return null;
@@ -145,6 +167,28 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
            <Layers size={24} />
            <span>Add New Chapter Unit</span>
         </button>
+
+        {/* Back Matter Block */}
+        <div className="bg-academic-50 rounded-lg shadow-sm border border-academic-100 overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
+            <div className="p-4 flex items-center gap-3 border-b border-academic-100">
+                <div className="w-8 h-8 rounded bg-academic-200 flex items-center justify-center text-academic-800 shrink-0">
+                    <Book size={18} />
+                </div>
+                <div>
+                    <h3 className="font-bold text-academic-900">Back Matter</h3>
+                    <p className="text-xs text-academic-600">Supplementary Reference Protocol</p>
+                </div>
+            </div>
+            <div className="p-4 flex gap-2 flex-wrap">
+                 <span className="px-2 py-1 bg-white border border-academic-200 rounded text-xs text-academic-700 font-medium shadow-sm">
+                    Glossary ({registry.manifest.glossary_ids.length} terms)
+                 </span>
+                 <span className="px-2 py-1 bg-white border border-academic-200 rounded text-xs text-academic-700 font-medium shadow-sm">
+                    References ({registry.manifest.reference_ids.length} items)
+                 </span>
+            </div>
+        </div>
+
       </div>
 
       {/* Import Modal */}

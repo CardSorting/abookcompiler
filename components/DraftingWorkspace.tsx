@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Menu, Book, CheckCircle, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare } from 'lucide-react';
+import { Menu, Book, CheckCircle, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2 } from 'lucide-react';
 import { WorkbookRegistry, ChapterUnit, Content, ExerciseUnit, WorkbookManifest } from '../types';
 import { useAI } from '../hooks';
 
@@ -10,10 +10,11 @@ interface WorkspaceProps {
   isBackMatter: boolean;
   onNav: (target: string) => void;
   onUpdateContent: (id: string, c: Content) => void;
+  onUpdateManifest: (field: string, value: any) => void;
 }
 
 export const DraftingWorkspace: React.FC<WorkspaceProps> = ({ 
-  registry, activeChapterId, isFrontMatter, isBackMatter, onNav, onUpdateContent 
+  registry, activeChapterId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest 
 }) => {
   const [showNav, setShowNav] = useState(true);
   const currentChapter = registry.chapters[activeChapterId];
@@ -67,7 +68,7 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
 
       <div className="flex-1 bg-gray-100 overflow-y-auto p-4 md:p-8 flex justify-center">
         <div className="max-w-4xl w-full bg-paper min-h-[90vh] p-8 md:p-16 workbook-shadow relative text-ink mb-20">
-            {isFrontMatter && <FrontMatterView manifest={registry.manifest} />}
+            {isFrontMatter && <FrontMatterView manifest={registry.manifest} onUpdateManifest={onUpdateManifest} />}
             {isBackMatter && <BackMatterView registry={registry} />}
             {!isFrontMatter && !isBackMatter && currentChapter && (
               <ChapterView 
@@ -85,64 +86,127 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
   );
 };
 
-const FrontMatterView = ({ manifest }: { manifest: WorkbookManifest }) => (
-  <div className="space-y-8 animate-fade-in">
-    <div className="text-center border-b-2 border-black pb-8 mb-8">
-      <h1 className="text-4xl font-serif font-bold mb-2">{manifest.title}</h1>
-      <p className="text-xl italic text-gray-600">{manifest.subtitle}</p>
-      <div className="mt-4 text-sm font-mono text-gray-500">
-         {manifest.author.name} • {manifest.institution.name}
+const FrontMatterView = ({ manifest, onUpdateManifest }: { manifest: WorkbookManifest, onUpdateManifest: (f: string, v: any) => void }) => {
+  const fm = manifest.front_matter;
+
+  const updateFM = (field: string, value: any) => {
+    onUpdateManifest('front_matter', {
+      ...fm,
+      [field]: value
+    });
+  };
+
+  const addObjective = () => {
+    updateFM('learning_objectives', [...fm.learning_objectives, "New Objective"]);
+  };
+
+  const updateObjective = (idx: number, val: string) => {
+    const newObjs = [...fm.learning_objectives];
+    newObjs[idx] = val;
+    updateFM('learning_objectives', newObjs);
+  };
+
+  const removeObjective = (idx: number) => {
+    const newObjs = fm.learning_objectives.filter((_, i) => i !== idx);
+    updateFM('learning_objectives', newObjs);
+  };
+
+  return (
+    <div className="space-y-8 animate-fade-in">
+      <div className="text-center border-b-2 border-black pb-8 mb-8">
+        <h1 className="text-4xl font-serif font-bold mb-2">{manifest.title}</h1>
+        <p className="text-xl italic text-gray-600">{manifest.subtitle}</p>
+        <div className="mt-4 text-sm font-mono text-gray-500">
+          {manifest.author.name} • {manifest.institution.name}
+        </div>
       </div>
+
+      <section>
+        <h2 className="text-2xl font-serif font-bold mb-4">Preface</h2>
+        <textarea 
+          value={fm.preface}
+          onChange={(e) => updateFM('preface', e.target.value)}
+          className="w-full h-48 p-4 bg-gray-50 border border-transparent hover:bg-white hover:border-gray-300 focus:bg-white focus:border-academic-500 rounded outline-none text-justify leading-relaxed resize-y transition-colors"
+          placeholder="Write your preface here..."
+        />
+      </section>
+
+      <section className="bg-academic-50 p-6 rounded-lg border border-academic-100 group">
+        <div className="flex justify-between items-center mb-3">
+            <h3 className="font-bold text-academic-800 flex items-center gap-2"><Book size={18} /> Learning Objectives</h3>
+            <button onClick={addObjective} className="text-xs bg-white border border-academic-200 text-academic-700 px-2 py-1 rounded hover:bg-academic-100 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <Plus size={12} /> Add
+            </button>
+        </div>
+        <ul className="space-y-2">
+          {fm.learning_objectives.map((obj, i) => (
+            <li key={i} className="flex gap-2 items-start group/item">
+              <span className="font-bold text-academic-400 mt-1">•</span>
+              <input 
+                type="text"
+                value={obj}
+                onChange={(e) => updateObjective(i, e.target.value)}
+                className="flex-1 bg-transparent border-b border-transparent hover:border-academic-300 focus:border-academic-500 outline-none"
+              />
+              <button onClick={() => removeObjective(i)} className="text-gray-400 hover:text-red-500 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                  <Trash2 size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h3 className="font-bold text-gray-800 mb-2">Usage Instructions</h3>
+        <textarea 
+          value={fm.usage_instructions}
+          onChange={(e) => updateFM('usage_instructions', e.target.value)}
+          className="w-full p-4 bg-gray-50 border border-transparent hover:bg-white hover:border-gray-300 focus:bg-white focus:border-academic-500 rounded outline-none text-sm text-gray-600 italic resize-y transition-colors"
+          placeholder="Instructions for students..."
+        />
+      </section>
     </div>
-    <section>
-      <h2 className="text-2xl font-serif font-bold mb-4">Preface</h2>
-      <p className="text-justify leading-relaxed">{manifest.front_matter.preface}</p>
-    </section>
-    <section className="bg-academic-50 p-6 rounded-lg border border-academic-100">
-      <h3 className="font-bold text-academic-800 mb-3 flex items-center gap-2"><Book size={18} /> Learning Objectives</h3>
-      <ul className="space-y-2">
-        {manifest.front_matter.learning_objectives.map((obj, i) => (
-          <li key={i} className="flex gap-3 text-academic-900"><span className="font-bold text-academic-400">•</span>{obj}</li>
-        ))}
-      </ul>
-    </section>
-    <section>
-      <h3 className="font-bold text-gray-800 mb-2">Usage Instructions</h3>
-      <p className="text-sm text-gray-600 italic">{manifest.front_matter.usage_instructions}</p>
-    </section>
-  </div>
-);
+  );
+};
 
 const BackMatterView = ({ registry }: { registry: WorkbookRegistry }) => (
   <div className="space-y-12 animate-fade-in">
     <section>
       <h2 className="text-3xl font-serif font-bold border-b border-gray-200 pb-2 mb-6">Glossary</h2>
       <div className="grid gap-4">
-        {registry.manifest.glossary_ids.map(id => {
-          const item = registry.glossary[id];
-          if (!item) return null;
-          return (
-            <div key={id} className="grid grid-cols-[1fr_3fr] gap-4">
-               <div className="font-bold text-academic-800 text-right">{item.term}</div>
-               <div className="text-gray-700">{item.definition}</div>
-            </div>
-          );
-        })}
+        {registry.manifest.glossary_ids.length === 0 ? (
+           <div className="text-gray-400 italic">No glossary terms defined. Use the Import feature in the Skeleton view to add glossary units.</div>
+        ) : (
+          registry.manifest.glossary_ids.map(id => {
+            const item = registry.glossary[id];
+            if (!item) return null;
+            return (
+              <div key={id} className="grid grid-cols-[1fr_3fr] gap-4">
+                <div className="font-bold text-academic-800 text-right">{item.term}</div>
+                <div className="text-gray-700">{item.definition}</div>
+              </div>
+            );
+          })
+        )}
       </div>
     </section>
     <section>
       <h2 className="text-3xl font-serif font-bold border-b border-gray-200 pb-2 mb-6">References</h2>
       <div className="space-y-4">
-        {registry.manifest.reference_ids.map(id => {
-          const ref = registry.references[id];
-          if (!ref) return null;
-          return (
-            <div key={id} className="pl-8 -indent-8 text-gray-800">
-               {ref.citation}
-               <span className="ml-2 text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">{ref.usage_note}</span>
-            </div>
-          );
-        })}
+        {registry.manifest.reference_ids.length === 0 ? (
+           <div className="text-gray-400 italic">No references defined.</div>
+        ) : (
+            registry.manifest.reference_ids.map(id => {
+            const ref = registry.references[id];
+            if (!ref) return null;
+            return (
+                <div key={id} className="pl-8 -indent-8 text-gray-800">
+                {ref.citation}
+                <span className="ml-2 text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">{ref.usage_note}</span>
+                </div>
+            );
+            })
+        )}
       </div>
     </section>
   </div>

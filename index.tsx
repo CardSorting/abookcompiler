@@ -150,6 +150,7 @@ const App = () => {
             isBackMatter={isBackMatter}
             onNav={handleNavDrafting}
             onUpdateContent={updateSubsectionContent}
+            onUpdateManifest={updateManifest}
           />
         );
       case 3:
