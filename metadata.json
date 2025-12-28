@@ -1,0 +1,5 @@
+{
+  "name": "Academic Workbook Compiler",
+  "description": "A smart academic workbook environment that renders structured JSON outlines into interactive educational content, powered by Gemini for content expansion and answer checking.",
+  "requestFramePermissions": []
+}
