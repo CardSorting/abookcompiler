@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book, FileJson, Copy } from 'lucide-react';
+import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book, FileJson, Copy, ChevronRight, ChevronDown, FileText, Folder } from 'lucide-react';
 import { WorkbookRegistry } from '../types';
 
 interface StructureEditorProps {
@@ -10,6 +10,9 @@ interface StructureEditorProps {
   onAddSection: (chapterId: string) => void;
   onDeleteSection: (id: string) => void;
   onUpdateSectionTitle: (id: string, title: string) => void;
+  onAddSubsection: (sectionId: string) => void;
+  onDeleteSubsection: (id: string) => void;
+  onUpdateSubsectionTitle: (id: string, title: string) => void;
   onImportUnit: (json: string) => { success: boolean, message: string };
 }
 
@@ -129,6 +132,9 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
     onAddSection, 
     onDeleteSection,
     onUpdateSectionTitle,
+    onAddSubsection,
+    onDeleteSubsection,
+    onUpdateSubsectionTitle,
     onImportUnit
 }) => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -136,6 +142,22 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
   const [importText, setImportText] = useState("");
   const [importResult, setImportResult] = useState<{ success: boolean, message: string } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [expandedChapters, setExpandedChapters] = useState<Set<string>>(new Set(registry.manifest.chapter_order));
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
+
+  const toggleChapter = (id: string) => {
+      const next = new Set(expandedChapters);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setExpandedChapters(next);
+  };
+
+  const toggleSection = (id: string) => {
+      const next = new Set(expandedSections);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      setExpandedSections(next);
+  };
 
   const handleImport = () => {
       const result = onImportUnit(importText);
@@ -156,11 +178,11 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto animate-fade-in p-6 relative pb-20">
+    <div className="max-w-6xl mx-auto animate-fade-in p-6 relative pb-20">
       <div className="flex justify-between items-end mb-6">
         <div>
           <h2 className="text-2xl font-serif font-bold text-academic-900">Workbook Skeleton</h2>
-          <p className="text-gray-500 text-sm mt-1">Visualize the structural hierarchy of your protocol units.</p>
+          <p className="text-gray-500 text-sm mt-1">Design the structural hierarchy and organize your units.</p>
         </div>
         <div className="flex items-center gap-4">
             <button 
@@ -175,80 +197,76 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
             >
                <Import size={16} /> Import Unit JSON
             </button>
-            <div className="text-xs bg-academic-100 text-academic-700 px-3 py-1 rounded-full font-mono">
-                {registry.manifest.chapter_order.length} Chapters • {Object.keys(registry.sections).length} Sections
-            </div>
         </div>
       </div>
 
       <div className="grid gap-6">
         
         {/* Front Matter Block */}
-        <div className="bg-academic-50 rounded-lg shadow-sm border border-academic-100 overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
-            <div className="p-4 flex items-center gap-3 border-b border-academic-100">
-                <div className="w-8 h-8 rounded bg-academic-200 flex items-center justify-center text-academic-800 shrink-0">
-                    <BookOpen size={18} />
-                </div>
-                <div>
-                    <h3 className="font-bold text-academic-900">Front Matter</h3>
-                    <p className="text-xs text-academic-600">Standard Introductory Protocol</p>
-                </div>
-            </div>
-            <div className="p-4 flex gap-2 flex-wrap">
-                {/* Title Page Indicator */}
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+             <div className="p-4 bg-academic-50 border-b border-gray-200 flex items-center gap-3">
+                <BookOpen size={20} className="text-academic-700" />
+                <h3 className="font-bold text-academic-900">Front Matter</h3>
+             </div>
+             <div className="p-4 flex gap-2 flex-wrap">
                 <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
                     <span className={registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? "text-green-600" : ""}>
                          {registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? <Check size={10} /> : <AlertCircle size={10} />}
                     </span>
                     Title Page
                 </div>
-
-                {/* Preface Indicator */}
                 <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.preface ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
                     {registry.manifest.front_matter.preface ? <Check size={10} className="text-green-600" /> : null}
-                    Preface {registry.manifest.front_matter.preface ? `(${registry.manifest.front_matter.preface.length} chars)` : '(Empty)'}
+                    Preface {registry.manifest.front_matter.preface ? `(${registry.manifest.front_matter.preface.length} chars)` : ''}
                 </div>
-
-                {/* Learning Objectives Indicator */}
                 <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.learning_objectives.length > 0 ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
                     {registry.manifest.front_matter.learning_objectives.length > 0 ? <Check size={10} className="text-green-600" /> : null}
-                    Learning Objectives ({registry.manifest.front_matter.learning_objectives.length})
+                    Objectives ({registry.manifest.front_matter.learning_objectives.length})
                 </div>
-                
-                 {/* Usage Instructions Indicator */}
                 <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.usage_instructions ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
                     {registry.manifest.front_matter.usage_instructions ? <Check size={10} className="text-green-600" /> : null}
-                    Usage Instructions
+                    Instructions
                 </div>
-            </div>
+             </div>
         </div>
 
         {/* Chapters */}
+        <div className="space-y-4">
         {registry.manifest.chapter_order.map((chId) => {
            const ch = registry.chapters[chId];
            if (!ch) return null;
+           const isExpanded = expandedChapters.has(chId);
+
            return (
              <div key={chId} className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden group">
-                <div className="bg-academic-50 p-4 border-b border-gray-200 flex justify-between items-center">
+                {/* Chapter Header */}
+                <div 
+                    className="bg-gray-50 hover:bg-white p-4 border-b border-gray-200 flex justify-between items-center cursor-pointer transition-colors"
+                    onClick={() => toggleChapter(chId)}
+                >
                    <div className="flex items-center gap-3 flex-1">
+                      <button className="text-gray-400 hover:text-academic-600">
+                          {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                      </button>
                       <div className="w-8 h-8 rounded bg-academic-200 flex items-center justify-center text-academic-800 font-bold font-serif shrink-0">
                         {ch.chapter_number}
                       </div>
-                      <input 
-                        type="text"
-                        value={ch.title}
-                        onChange={(e) => onUpdateChapterTitle(chId, e.target.value)}
-                        className="font-bold text-gray-800 bg-transparent border-b border-transparent hover:border-academic-300 focus:border-academic-500 outline-none w-full mr-4"
-                      />
+                      <div className="flex-1 mr-4">
+                        <input 
+                            type="text"
+                            value={ch.title}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => onUpdateChapterTitle(chId, e.target.value)}
+                            className="font-bold text-gray-800 bg-transparent border-b border-transparent hover:border-academic-300 focus:border-academic-500 outline-none w-full text-lg"
+                        />
+                      </div>
                    </div>
                    <div className="flex items-center gap-3">
-                     <span className="text-xs font-mono text-gray-400">{ch.chapter_id}</span>
+                     <span className="text-xs font-mono text-gray-400">{ch.section_order.length} Sections</span>
                      <button 
                        onClick={(e) => {
                            e.stopPropagation();
-                           if(confirm("Are you sure you want to delete this chapter? All contained sections will be lost.")) {
-                               onDeleteChapter(chId);
-                           }
+                           if(confirm("Delete this chapter?")) onDeleteChapter(chId);
                        }}
                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
                      >
@@ -256,70 +274,123 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                      </button>
                    </div>
                 </div>
-                <div className="p-4 space-y-3">
-                   {ch.section_order.map(secId => {
-                     const sec = registry.sections[secId];
-                     if(!sec) return null;
-                     return (
-                       <div key={secId} className="flex items-center gap-3 p-3 rounded hover:bg-gray-50 border border-transparent hover:border-gray-200 transition-colors group/item">
-                          <LayoutList size={16} className="text-gray-400 shrink-0" />
-                          <div className="flex-1 min-w-0">
-                             <div className="flex items-center gap-2">
-                               <span className="text-sm font-bold text-academic-600 shrink-0">{sec.section_number}</span>
-                               <input 
-                                 type="text"
-                                 value={sec.title}
-                                 onChange={(e) => onUpdateSectionTitle(secId, e.target.value)}
-                                 className="text-sm font-medium text-gray-700 bg-transparent border-b border-transparent hover:border-academic-300 focus:border-academic-500 outline-none w-full"
-                               />
-                             </div>
-                             <div className="text-xs text-gray-400 mt-0.5 pl-6 font-mono flex gap-2">
-                                <span>{sec.subsection_order.length} Subsections</span>
-                                <span>•</span>
-                                <span>{sec.section_id}</span>
-                             </div>
-                          </div>
-                          <button 
-                             onClick={(e) => {
-                                 e.stopPropagation();
-                                 onDeleteSection(secId);
-                             }}
-                             className="opacity-0 group-hover/item:opacity-100 p-1.5 text-gray-300 hover:text-red-500 rounded transition-all"
-                          >
-                             <Trash2 size={14} />
-                          </button>
-                       </div>
-                     );
-                   })}
-                   <button 
-                      onClick={() => onAddSection(chId)}
-                      className="w-full py-2 border-2 border-dashed border-gray-200 rounded text-gray-400 text-sm font-medium hover:border-academic-300 hover:text-academic-600 transition-colors flex items-center justify-center gap-2"
-                   >
-                      <Plus size={14} /> Add Section
-                   </button>
+
+                {/* Sections List */}
+                {isExpanded && (
+                <div className="p-4 bg-gray-50/50">
+                   <div className="space-y-3 relative pl-4">
+                       {/* Connector Line for sections */}
+                       {ch.section_order.length > 0 && <div className="absolute left-[29px] top-0 bottom-6 w-px bg-gray-200" />}
+
+                       {ch.section_order.map((secId) => {
+                         const sec = registry.sections[secId];
+                         if(!sec) return null;
+                         const isSecExpanded = expandedSections.has(secId);
+
+                         return (
+                           <div key={secId} className="relative group/section">
+                              <div className="flex items-start gap-2">
+                                  {/* Tree Lines */}
+                                  <div className="w-8 h-8 flex items-center justify-center shrink-0 z-10 relative">
+                                      <div className="w-4 h-px bg-gray-200 absolute right-0" />
+                                      <LayoutList size={16} className="text-gray-400 bg-gray-50 relative z-10" />
+                                  </div>
+                                  
+                                  <div className="flex-1 bg-white border border-gray-200 rounded-md overflow-hidden shadow-sm">
+                                      <div 
+                                        className="p-3 flex items-center gap-3 hover:bg-gray-50 cursor-pointer"
+                                        onClick={() => toggleSection(secId)}
+                                      >
+                                          <button className="text-gray-400 hover:text-academic-600 shrink-0">
+                                            {isSecExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                          </button>
+                                          <span className="text-sm font-bold text-academic-600 shrink-0 min-w-[30px]">{sec.section_number}</span>
+                                          <input 
+                                            type="text"
+                                            value={sec.title}
+                                            onClick={(e) => e.stopPropagation()}
+                                            onChange={(e) => onUpdateSectionTitle(secId, e.target.value)}
+                                            className="text-sm font-medium text-gray-700 bg-transparent border-b border-transparent hover:border-academic-300 focus:border-academic-500 outline-none flex-1"
+                                          />
+                                          <div className="flex items-center gap-2">
+                                            <span className="text-[10px] text-gray-400 font-mono">{sec.subsection_order.length} Sub</span>
+                                            <button 
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onDeleteSection(secId);
+                                                }}
+                                                className="opacity-0 group-hover/section:opacity-100 p-1 text-gray-300 hover:text-red-500 rounded transition-all"
+                                            >
+                                                <Trash2 size={14} />
+                                            </button>
+                                          </div>
+                                      </div>
+
+                                      {/* Subsections List */}
+                                      {isSecExpanded && (
+                                          <div className="border-t border-gray-100 bg-gray-50 p-2 space-y-1 pl-8">
+                                              {sec.subsection_order.map((subId) => {
+                                                  const sub = registry.subsections[subId];
+                                                  if(!sub) return null;
+                                                  return (
+                                                      <div key={subId} className="flex items-center gap-2 p-1.5 rounded hover:bg-white group/sub">
+                                                          <FileText size={12} className="text-gray-400 shrink-0" />
+                                                          <span className="text-xs font-mono text-gray-500 shrink-0">{sub.subsection_number}</span>
+                                                          <input 
+                                                              type="text"
+                                                              value={sub.title}
+                                                              onChange={(e) => onUpdateSubsectionTitle(subId, e.target.value)}
+                                                              className="text-xs text-gray-700 bg-transparent border-b border-transparent hover:border-gray-300 focus:border-academic-500 outline-none flex-1"
+                                                          />
+                                                          <button 
+                                                            onClick={() => onDeleteSubsection(subId)}
+                                                            className="opacity-0 group-hover/sub:opacity-100 text-gray-400 hover:text-red-500"
+                                                          >
+                                                              <Trash2 size={12} />
+                                                          </button>
+                                                      </div>
+                                                  );
+                                              })}
+                                              <button 
+                                                onClick={() => onAddSubsection(secId)}
+                                                className="w-full py-1 text-xs text-academic-600 hover:bg-academic-50 rounded border border-dashed border-transparent hover:border-academic-200 flex items-center justify-center gap-1 mt-1"
+                                              >
+                                                <Plus size={12} /> Add Subsection
+                                              </button>
+                                          </div>
+                                      )}
+                                  </div>
+                              </div>
+                           </div>
+                         );
+                       })}
+                       <button 
+                          onClick={() => onAddSection(chId)}
+                          className="ml-10 w-[calc(100%-2.5rem)] py-2 border-2 border-dashed border-gray-200 rounded text-gray-400 text-sm font-medium hover:border-academic-300 hover:text-academic-600 transition-colors flex items-center justify-center gap-2 bg-white"
+                       >
+                          <Plus size={14} /> Add Section
+                       </button>
+                   </div>
                 </div>
+                )}
              </div>
            );
         })}
+        </div>
         
         <button 
            onClick={onAddChapter}
-           className="py-4 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 font-bold hover:bg-gray-50 hover:border-academic-400 hover:text-academic-700 transition-colors flex flex-col items-center justify-center gap-2"
+           className="py-4 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 font-bold hover:bg-gray-50 hover:border-academic-400 hover:text-academic-700 transition-colors flex flex-col items-center justify-center gap-2 bg-white/50"
         >
            <Layers size={24} />
            <span>Add New Chapter Unit</span>
         </button>
 
         {/* Back Matter Block */}
-        <div className="bg-academic-50 rounded-lg shadow-sm border border-academic-100 overflow-hidden opacity-90 hover:opacity-100 transition-opacity">
-            <div className="p-4 flex items-center gap-3 border-b border-academic-100">
-                <div className="w-8 h-8 rounded bg-academic-200 flex items-center justify-center text-academic-800 shrink-0">
-                    <Book size={18} />
-                </div>
-                <div>
-                    <h3 className="font-bold text-academic-900">Back Matter</h3>
-                    <p className="text-xs text-academic-600">Supplementary Reference Protocol</p>
-                </div>
+        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
+            <div className="p-4 bg-academic-50 border-b border-gray-200 flex items-center gap-3">
+                <Book size={20} className="text-academic-700" />
+                <h3 className="font-bold text-academic-900">Back Matter</h3>
             </div>
             <div className="p-4 flex gap-2 flex-wrap">
                  <span className="px-2 py-1 bg-white border border-academic-200 rounded text-xs text-academic-700 font-medium shadow-sm">

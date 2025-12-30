@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { WorkbookRegistry, Content, ChapterUnit, SectionUnit } from './types';
+import { WorkbookRegistry, Content, ChapterUnit, SectionUnit, SubsectionUnit } from './types';
 import { DEFAULT_REGISTRY } from './constants';
 import { AIService } from './services';
 
@@ -39,12 +39,17 @@ const RegistryModifiers = {
     // 2. Prepare new maps
     const newChapters = { ...registry.chapters };
     const newSections = { ...registry.sections };
+    const newSubsections = { ...registry.subsections }; // Need to clean up subsections too
     
     // Remove target chapter
     const targetChapter = newChapters[chapterId];
     if (targetChapter) {
-        // Cleanup associated sections
+        // Cleanup associated sections and their subsections
         targetChapter.section_order.forEach(sid => {
+            const sec = newSections[sid];
+            if (sec) {
+                sec.subsection_order.forEach(subId => delete newSubsections[subId]);
+            }
             delete newSections[sid];
         });
     }
@@ -63,11 +68,20 @@ const RegistryModifiers = {
 
         currentSectionOrder.forEach((sid, sIndex) => {
             const section = newSections[sid];
-            // Safety Check: Ensure section exists before accessing properties
             if (section) {
                 const newSecNum = `${newChNum}.${sIndex + 1}`;
                 if (section.section_number !== newSecNum) {
                     newSections[sid] = { ...section, section_number: newSecNum };
+                    // Re-index subsections for this section
+                    section.subsection_order.forEach((subId, subIndex) => {
+                        const sub = newSubsections[subId];
+                        if (sub) {
+                             newSubsections[subId] = { 
+                                 ...sub, 
+                                 subsection_number: `${newSecNum}.${subIndex + 1}` 
+                             };
+                        }
+                    });
                 }
                 newSectionOrder.push(sid);
             }
@@ -85,7 +99,8 @@ const RegistryModifiers = {
         ...registry,
         manifest: { ...registry.manifest, chapter_order: newChapterOrder },
         chapters: newChapters,
-        sections: newSections
+        sections: newSections,
+        subsections: newSubsections
     };
   },
 
@@ -127,10 +142,14 @@ const RegistryModifiers = {
     
     // Remove section from map
     const newSections = { ...registry.sections };
+    const newSubsections = { ...registry.subsections };
+
+    // Cleanup subsections
+    section.subsection_order.forEach(subId => delete newSubsections[subId]);
     delete newSections[sectionId];
 
-    // If chapter is missing, just return with deleted section
-    if (!chapter) return { ...registry, sections: newSections };
+    // If chapter is missing, just return
+    if (!chapter) return { ...registry, sections: newSections, subsections: newSubsections };
 
     // Update Chapter Order
     const oldOrder = chapter.section_order || [];
@@ -140,11 +159,20 @@ const RegistryModifiers = {
     const validSectionOrder: string[] = [];
     newSectionOrder.forEach((sid, index) => {
         const s = newSections[sid];
-        // Safety Check: Ensure section exists before accessing properties
         if (s) {
             const newNum = `${chapter.chapter_number}.${index + 1}`;
             if (s.section_number !== newNum) {
                 newSections[sid] = { ...s, section_number: newNum };
+                 // Re-index subsections
+                s.subsection_order.forEach((subId, subIndex) => {
+                    const sub = newSubsections[subId];
+                    if (sub) {
+                            newSubsections[subId] = { 
+                                ...sub, 
+                                subsection_number: `${newNum}.${subIndex + 1}` 
+                            };
+                    }
+                });
             }
             validSectionOrder.push(sid);
         }
@@ -161,8 +189,79 @@ const RegistryModifiers = {
     return {
         ...registry,
         chapters: newChapters,
-        sections: newSections
+        sections: newSections,
+        subsections: newSubsections
     };
+  },
+
+  addSubsection: (registry: WorkbookRegistry, sectionId: string): WorkbookRegistry => {
+      const section = registry.sections[sectionId];
+      if (!section) return registry;
+
+      const newId = `sub_${Date.now()}`;
+      const nextNum = `${section.section_number}.${section.subsection_order.length + 1}`;
+
+      const newSubsection: SubsectionUnit = {
+          subsection_id: newId,
+          section_id: sectionId,
+          subsection_number: nextNum,
+          title: "New Untitled Subsection",
+          content: { explanation: "", examples: [] },
+          exercise_ids: []
+      };
+
+      return {
+          ...registry,
+          subsections: { ...registry.subsections, [newId]: newSubsection },
+          sections: {
+              ...registry.sections,
+              [sectionId]: {
+                  ...section,
+                  subsection_order: [...section.subsection_order, newId]
+              }
+          }
+      };
+  },
+
+  deleteSubsection: (registry: WorkbookRegistry, subsectionId: string): WorkbookRegistry => {
+      const subsection = registry.subsections[subsectionId];
+      if (!subsection) return registry;
+
+      const { section_id } = subsection;
+      const section = registry.sections[section_id];
+      
+      const newSubsections = { ...registry.subsections };
+      delete newSubsections[subsectionId];
+
+      if (!section) return { ...registry, subsections: newSubsections };
+
+      const newOrder = section.subsection_order.filter(id => id !== subsectionId);
+      
+      // Re-index siblings
+      const newSections = { ...registry.sections };
+      const validOrder: string[] = [];
+      
+      newOrder.forEach((subId, index) => {
+          const sub = newSubsections[subId];
+          if(sub) {
+              const newNum = `${section.section_number}.${index + 1}`;
+              if (sub.subsection_number !== newNum) {
+                  newSubsections[subId] = { ...sub, subsection_number: newNum };
+              }
+              validOrder.push(subId);
+          }
+      });
+
+      newSections[section_id] = {
+          ...section,
+          subsection_order: validOrder
+      };
+
+      return {
+          ...registry,
+          sections: newSections,
+          subsections: newSubsections
+      };
   }
 };
 
@@ -250,6 +349,27 @@ export const useWorkbookRegistry = () => {
               ...prev.sections,
               [sectionId]: {
                   ...prev.sections[sectionId],
+                  title
+              }
+          }
+      }));
+  };
+
+  const addSubsection = (sectionId: string) => {
+      setRegistry(prev => RegistryModifiers.addSubsection(prev, sectionId));
+  };
+
+  const deleteSubsection = (subsectionId: string) => {
+      setRegistry(prev => RegistryModifiers.deleteSubsection(prev, subsectionId));
+  };
+
+  const updateSubsectionTitle = (subsectionId: string, title: string) => {
+      setRegistry(prev => ({
+          ...prev,
+          subsections: {
+              ...prev.subsections,
+              [subsectionId]: {
+                  ...prev.subsections[subsectionId],
                   title
               }
           }
@@ -431,6 +551,9 @@ export const useWorkbookRegistry = () => {
     addSection,
     deleteSection,
     updateSectionTitle,
+    addSubsection,
+    deleteSubsection,
+    updateSubsectionTitle,
     importUnit,
     loadRegistry
   };

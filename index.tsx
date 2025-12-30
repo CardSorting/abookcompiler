@@ -82,6 +82,9 @@ const App = () => {
     addSection,
     deleteSection,
     updateSectionTitle,
+    addSubsection,
+    deleteSubsection,
+    updateSubsectionTitle,
     importUnit
   } = useWorkbookRegistry();
 
@@ -138,6 +141,9 @@ const App = () => {
                 onAddSection={addSection}
                 onDeleteSection={deleteSection}
                 onUpdateSectionTitle={updateSectionTitle}
+                onAddSubsection={addSubsection}
+                onDeleteSubsection={deleteSubsection}
+                onUpdateSubsectionTitle={updateSubsectionTitle}
                 onImportUnit={importUnit}
             />
         );
