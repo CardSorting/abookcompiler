@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, SectionType, BorderStyle } from "docx";
 import saveAs from "file-saver";
-import { WorkbookRegistry, Content } from "./types";
+import { WorkbookRegistry } from "./types";
 
 // --- AI Service ---
 
@@ -12,37 +12,29 @@ export class AIService {
     this.ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   }
 
-  async expandSubsection(topic: string, summary: string, context: string): Promise<Content | null> {
+  async expandSubsection(topic: string, summary: string, context: string): Promise<string | null> {
     try {
       const prompt = `
-      You are an academic author. Your task is to write a comprehensive, full-length educational text for a workbook subsection.
+      You are an academic author. Your task is to write a comprehensive, full-length educational text for a specific page within a workbook subsection.
       
-      Topic: "${topic}"
-      Context: ${context}
+      Topic/Subsection Title: "${topic}"
+      Structural Context: ${context}
       
-      Summary/Brief: "${summary}"
+      Subsection Summary/Brief: "${summary}"
       
       Instructions:
-      1. Expand the provided summary into a detailed explanation (approx 300-500 words).
+      1. Write a detailed academic explanation (approx 300-500 words).
       2. Ensure the tone is academic yet accessible.
-      3. Include 2-3 specific, practical examples that illustrate the concept.
-      
-      Format: JSON with fields 'explanation' (string) and 'examples' (array of strings).
+      3. Integrate specific examples naturally into the text.
+      4. Do not return JSON. Return formatted text (Markdown style is acceptable but plain text preferred).
       `;
 
       const response = await this.ai.models.generateContent({
         model: 'gemini-3-flash-preview',
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json"
-        }
+        contents: prompt
       });
 
-      const text = response.text;
-      if (text) {
-        return JSON.parse(text) as Content;
-      }
-      return null;
+      return response.text || null;
     } catch (e) {
       console.error("AI Service Error:", e);
       throw new Error("Failed to expand content via AI.");
@@ -194,18 +186,20 @@ export class DocxService {
               text: `${sub.subsection_number} ${sub.title}`,
               heading: HeadingLevel.HEADING_3,
               spacing: { before: 200 },
-            }),
-            new Paragraph({ text: sub.content.explanation, spacing: { after: 200 } })
+            })
           );
-
-          if (sub.content.examples?.length > 0) {
-            children.push(new Paragraph({
-              children: [new TextRun({ text: "Examples:", bold: true })]
-            }));
-            sub.content.examples.forEach(ex => {
-              children.push(new Paragraph({ text: ex, bullet: { level: 0 } }));
-            });
-          }
+          
+          sub.pages.forEach((page, index) => {
+              children.push(new Paragraph({ text: page.content, spacing: { after: 200 } }));
+              // Optional: Add a visual separator for pages within the docx
+              if (index < sub.pages.length - 1) {
+                  children.push(new Paragraph({ 
+                      children: [new TextRun({ text: "--- Page Break ---", color: "888888", italics: true })], 
+                      alignment: AlignmentType.CENTER,
+                      spacing: { before: 200, after: 200 }
+                  }));
+              }
+          });
 
           if (sub.exercise_ids?.length > 0) {
             children.push(new Paragraph({

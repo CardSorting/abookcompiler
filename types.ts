@@ -49,9 +49,9 @@ export interface SectionUnit {
   summary: string;
 }
 
-export interface Content {
-  explanation: string;
-  examples: string[];
+export interface SubsectionPage {
+  page_id: string;
+  content: string;
 }
 
 export interface SubsectionUnit {
@@ -60,7 +60,7 @@ export interface SubsectionUnit {
   subsection_number: string;
   title: string;
   summary: string; // The intent/brief for the subsection
-  content: Content; // The full expanded text
+  pages: SubsectionPage[]; // List of content pages
   exercise_ids: string[]; // List of Exercise IDs
 }
 

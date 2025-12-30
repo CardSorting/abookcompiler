@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { WorkbookRegistry, Content, ChapterUnit, SectionUnit, SubsectionUnit } from './types';
+import { WorkbookRegistry, ChapterUnit, SectionUnit, SubsectionUnit, SubsectionPage } from './types';
 import { DEFAULT_REGISTRY } from './constants';
 import { AIService } from './services';
 
@@ -8,7 +8,6 @@ import { AIService } from './services';
 const RegistryModifiers = {
   addChapter: (registry: WorkbookRegistry): WorkbookRegistry => {
     const newId = `ch_${Date.now()}`;
-    // Calculate next number based on manifest order length
     const nextNum = registry.manifest.chapter_order.length + 1;
     
     const newChapter: ChapterUnit = {
@@ -33,18 +32,14 @@ const RegistryModifiers = {
   },
 
   deleteChapter: (registry: WorkbookRegistry, chapterId: string): WorkbookRegistry => {
-    // 1. Filter Manifest
     const newChapterOrder = registry.manifest.chapter_order.filter(id => id !== chapterId);
     
-    // 2. Prepare new maps
     const newChapters = { ...registry.chapters };
     const newSections = { ...registry.sections };
-    const newSubsections = { ...registry.subsections }; // Need to clean up subsections too
+    const newSubsections = { ...registry.subsections }; 
     
-    // Remove target chapter
     const targetChapter = newChapters[chapterId];
     if (targetChapter) {
-        // Cleanup associated sections and their subsections
         targetChapter.section_order.forEach(sid => {
             const sec = newSections[sid];
             if (sec) {
@@ -55,14 +50,10 @@ const RegistryModifiers = {
     }
     delete newChapters[chapterId];
 
-    // 3. Re-index remaining chapters
     newChapterOrder.forEach((cid, index) => {
         const chapter = newChapters[cid];
         if (!chapter) return;
-
         const newChNum = index + 1;
-
-        // Re-index sections within this chapter
         const newSectionOrder: string[] = [];
         const currentSectionOrder = chapter.section_order || [];
 
@@ -72,7 +63,6 @@ const RegistryModifiers = {
                 const newSecNum = `${newChNum}.${sIndex + 1}`;
                 if (section.section_number !== newSecNum) {
                     newSections[sid] = { ...section, section_number: newSecNum };
-                    // Re-index subsections for this section
                     section.subsection_order.forEach((subId, subIndex) => {
                         const sub = newSubsections[subId];
                         if (sub) {
@@ -87,7 +77,6 @@ const RegistryModifiers = {
             }
         });
 
-        // Update Chapter
         newChapters[cid] = {
             ...chapter,
             chapter_number: newChNum,
@@ -135,27 +124,22 @@ const RegistryModifiers = {
 
   deleteSection: (registry: WorkbookRegistry, sectionId: string): WorkbookRegistry => {
     const section = registry.sections[sectionId];
-    if (!section) return registry; // Safety check
+    if (!section) return registry; 
 
     const { chapter_id } = section;
     const chapter = registry.chapters[chapter_id];
     
-    // Remove section from map
     const newSections = { ...registry.sections };
     const newSubsections = { ...registry.subsections };
 
-    // Cleanup subsections
     section.subsection_order.forEach(subId => delete newSubsections[subId]);
     delete newSections[sectionId];
 
-    // If chapter is missing, just return
     if (!chapter) return { ...registry, sections: newSections, subsections: newSubsections };
 
-    // Update Chapter Order
     const oldOrder = chapter.section_order || [];
     const newSectionOrder = oldOrder.filter(id => id !== sectionId);
 
-    // Re-index remaining sections in this chapter
     const validSectionOrder: string[] = [];
     newSectionOrder.forEach((sid, index) => {
         const s = newSections[sid];
@@ -163,7 +147,6 @@ const RegistryModifiers = {
             const newNum = `${chapter.chapter_number}.${index + 1}`;
             if (s.section_number !== newNum) {
                 newSections[sid] = { ...s, section_number: newNum };
-                 // Re-index subsections
                 s.subsection_order.forEach((subId, subIndex) => {
                     const sub = newSubsections[subId];
                     if (sub) {
@@ -207,7 +190,7 @@ const RegistryModifiers = {
           subsection_number: nextNum,
           title: "New Untitled Subsection",
           summary: "",
-          content: { explanation: "", examples: [] },
+          pages: [{ page_id: `page_${Date.now()}`, content: "" }],
           exercise_ids: []
       };
 
@@ -238,7 +221,6 @@ const RegistryModifiers = {
 
       const newOrder = section.subsection_order.filter(id => id !== subsectionId);
       
-      // Re-index siblings
       const newSections = { ...registry.sections };
       const validOrder: string[] = [];
       
@@ -299,17 +281,58 @@ export const useWorkbookRegistry = () => {
     }));
   };
 
-  const updateSubsectionContent = (subsectionId: string, newContent: Content) => {
-    setRegistry(prev => ({
-      ...prev,
-      subsections: {
-        ...prev.subsections,
-        [subsectionId]: {
-          ...prev.subsections[subsectionId],
-          content: newContent
-        }
-      }
-    }));
+  // --- Page Management ---
+
+  const addSubsectionPage = (subsectionId: string) => {
+    setRegistry(prev => {
+        const sub = prev.subsections[subsectionId];
+        if (!sub) return prev;
+        const newPage: SubsectionPage = { page_id: `page_${Date.now()}`, content: "" };
+        return {
+            ...prev,
+            subsections: {
+                ...prev.subsections,
+                [subsectionId]: {
+                    ...sub,
+                    pages: [...sub.pages, newPage]
+                }
+            }
+        };
+    });
+  };
+
+  const deleteSubsectionPage = (subsectionId: string, pageId: string) => {
+    setRegistry(prev => {
+        const sub = prev.subsections[subsectionId];
+        if (!sub || sub.pages.length <= 1) return prev; // Prevent deleting last page
+        return {
+            ...prev,
+            subsections: {
+                ...prev.subsections,
+                [subsectionId]: {
+                    ...sub,
+                    pages: sub.pages.filter(p => p.page_id !== pageId)
+                }
+            }
+        };
+    });
+  };
+
+  const updateSubsectionPageContent = (subsectionId: string, pageId: string, content: string) => {
+    setRegistry(prev => {
+        const sub = prev.subsections[subsectionId];
+        if (!sub) return prev;
+        return {
+            ...prev,
+            subsections: {
+                ...prev.subsections,
+                [subsectionId]: {
+                    ...sub,
+                    pages: sub.pages.map(p => p.page_id === pageId ? { ...p, content } : p)
+                }
+            }
+        };
+    });
   };
   
   const updateSubsectionSummary = (subsectionId: string, summary: string) => {
@@ -418,14 +441,7 @@ export const useWorkbookRegistry = () => {
 
     setRegistry(prev => {
         const next = { ...prev };
-        // Deep copies of mutable structures
-        next.manifest = { 
-            ...prev.manifest, 
-            chapter_order: [...prev.manifest.chapter_order], 
-            glossary_ids: [...prev.manifest.glossary_ids],
-            reference_ids: [...prev.manifest.reference_ids],
-            front_matter: { ...prev.manifest.front_matter }
-        };
+        next.manifest = { ...prev.manifest, chapter_order: [...prev.manifest.chapter_order], glossary_ids: [...prev.manifest.glossary_ids], reference_ids: [...prev.manifest.reference_ids], front_matter: { ...prev.manifest.front_matter }};
         next.chapters = { ...prev.chapters };
         next.sections = { ...prev.sections };
         next.subsections = { ...prev.subsections };
@@ -435,149 +451,96 @@ export const useWorkbookRegistry = () => {
         next.references = { ...prev.references };
 
         units.forEach((unitObj: any) => {
-             // 1. Chapter
              if (unitObj.chapter_unit) {
                  const u = unitObj.chapter_unit;
-                 
-                 // Initialize arrays if missing
                  if(!u.section_order) u.section_order = [];
                  if(!u.chapter_exercise_ids) u.chapter_exercise_ids = [];
                  if(!u.review_question_ids) u.review_question_ids = [];
 
-                 // Handle Nested Sections Map (Convert to SectionUnits)
                  if (u.sections && typeof u.sections === 'object') {
                      const sectionKeys = Object.keys(u.sections);
-                     
-                     // If section_order is missing but sections exist, populate order from keys
-                     if (u.section_order.length === 0) {
-                         u.section_order = sectionKeys;
-                     }
-
+                     if (u.section_order.length === 0) u.section_order = sectionKeys;
                      sectionKeys.forEach((secId) => {
                          const secData = u.sections[secId];
-                         // Determine numbering based on order
                          const idx = u.section_order.indexOf(secId);
                          const secNum = idx !== -1 ? `${u.chapter_number}.${idx + 1}` : "";
-
-                         // Construct the SectionUnit
                          const newSec: SectionUnit = {
-                             section_id: secId,
-                             chapter_id: u.chapter_id,
-                             section_number: secNum,
-                             title: secData.title || "Untitled Section",
-                             subsection_order: [],
-                             // Map 'body' to summary if available, as per user's JSON structure
+                             section_id: secId, chapter_id: u.chapter_id, section_number: secNum,
+                             title: secData.title || "Untitled Section", subsection_order: [],
                              summary: secData.summary || secData.body || ""
                          };
-                         
                          next.sections[secId] = newSec;
                          updateCount++;
                      });
-                     
-                     // Clean up the non-standard property
                      delete u.sections;
                  }
-                 
                  next.chapters[u.chapter_id] = u;
-                 if (!next.manifest.chapter_order.includes(u.chapter_id)) {
-                     next.manifest.chapter_order.push(u.chapter_id);
-                 }
+                 if (!next.manifest.chapter_order.includes(u.chapter_id)) next.manifest.chapter_order.push(u.chapter_id);
                  updateCount++;
              }
-             
-             // 2. Section (Standalone)
              if (unitObj.section_unit) {
                  const u = unitObj.section_unit;
                  if(!u.subsection_order) u.subsection_order = [];
-                 
                  next.sections[u.section_id] = u;
                  const ch = next.chapters[u.chapter_id];
-                 if (ch) {
-                     const currentCh = next.chapters[u.chapter_id];
-                     if (!currentCh.section_order.includes(u.section_id)) {
-                         next.chapters[u.chapter_id] = {
-                             ...currentCh,
-                             section_order: [...currentCh.section_order, u.section_id]
-                         };
-                     }
+                 if (ch && !ch.section_order.includes(u.section_id)) {
+                     next.chapters[u.chapter_id] = { ...ch, section_order: [...ch.section_order, u.section_id] };
                  }
                  updateCount++;
              }
-
-             // 3. Subsection
              if (unitObj.subsection_unit) {
                  const u = unitObj.subsection_unit;
                  if(!u.exercise_ids) u.exercise_ids = [];
                  if(!u.summary) u.summary = "";
 
+                 // Legacy Migration: Content Object -> Pages
+                 if (u.content && !Array.isArray(u.content) && !u.pages) {
+                     const legacyContent = u.content;
+                     let pageText = legacyContent.explanation || "";
+                     if (legacyContent.examples && Array.isArray(legacyContent.examples)) {
+                         pageText += "\n\n**Examples:**\n" + legacyContent.examples.map((e:string) => `- ${e}`).join("\n");
+                     }
+                     u.pages = [{ page_id: `page_${Date.now()}`, content: pageText }];
+                     delete u.content;
+                 } else if (!u.pages) {
+                     u.pages = [{ page_id: `page_${Date.now()}`, content: "" }];
+                 }
+
                  next.subsections[u.subsection_id] = u;
                  const sec = next.sections[u.section_id];
-                 if (sec) {
-                     const currentSec = next.sections[u.section_id];
-                     if (!currentSec.subsection_order.includes(u.subsection_id)) {
-                         next.sections[u.section_id] = {
-                             ...currentSec,
-                             subsection_order: [...currentSec.subsection_order, u.subsection_id]
-                         };
-                     }
+                 if (sec && !sec.subsection_order.includes(u.subsection_id)) {
+                     next.sections[u.section_id] = { ...sec, subsection_order: [...sec.subsection_order, u.subsection_id] };
                  }
                  updateCount++;
              }
-
-             // 4. Exercise
              if (unitObj.exercise_unit) {
-                 const u = unitObj.exercise_unit;
-                 next.exercises[u.exercise_id] = u;
+                 next.exercises[unitObj.exercise_unit.exercise_id] = unitObj.exercise_unit;
                  updateCount++;
              }
-
-             // 5. Review Question
              if (unitObj.review_question_unit) {
                  const u = unitObj.review_question_unit;
                  next.review_questions[u.review_question_id] = u;
                  const ch = next.chapters[u.chapter_id];
-                 if (ch) {
-                    const currentCh = next.chapters[u.chapter_id];
-                    if (!currentCh.review_question_ids.includes(u.review_question_id)) {
-                         next.chapters[u.chapter_id] = {
-                             ...currentCh,
-                             review_question_ids: [...currentCh.review_question_ids, u.review_question_id]
-                         };
-                    }
+                 if (ch && !ch.review_question_ids.includes(u.review_question_id)) {
+                     next.chapters[u.chapter_id] = { ...ch, review_question_ids: [...ch.review_question_ids, u.review_question_id] };
                  }
                  updateCount++;
              }
-             
-             // 6. Glossary
              if (unitObj.glossary_unit) {
-                 const u = unitObj.glossary_unit;
-                 next.glossary[u.glossary_id] = u;
-                 if(!next.manifest.glossary_ids.includes(u.glossary_id)) {
-                     next.manifest.glossary_ids.push(u.glossary_id);
-                 }
+                 next.glossary[unitObj.glossary_unit.glossary_id] = unitObj.glossary_unit;
+                 if(!next.manifest.glossary_ids.includes(unitObj.glossary_unit.glossary_id)) next.manifest.glossary_ids.push(unitObj.glossary_unit.glossary_id);
                  updateCount++;
              }
-
-             // 7. Reference
              if (unitObj.reference_unit) {
-                 const u = unitObj.reference_unit;
-                 next.references[u.reference_id] = u;
-                 if(!next.manifest.reference_ids.includes(u.reference_id)) {
-                     next.manifest.reference_ids.push(u.reference_id);
-                 }
+                 next.references[unitObj.reference_unit.reference_id] = unitObj.reference_unit;
+                 if(!next.manifest.reference_ids.includes(unitObj.reference_unit.reference_id)) next.manifest.reference_ids.push(unitObj.reference_unit.reference_id);
                  updateCount++;
              }
-
-             // 8. Front Matter (Update)
              if (unitObj.front_matter) {
-                 next.manifest.front_matter = {
-                     ...next.manifest.front_matter,
-                     ...unitObj.front_matter
-                 };
+                 next.manifest.front_matter = { ...next.manifest.front_matter, ...unitObj.front_matter };
                  updateCount++;
              }
         });
-        
         return next;
     });
     
@@ -595,7 +558,9 @@ export const useWorkbookRegistry = () => {
     updateAuthor,
     updateInstitution,
     updateEpistemicStatus,
-    updateSubsectionContent,
+    updateSubsectionPageContent,
+    addSubsectionPage,
+    deleteSubsectionPage,
     updateSubsectionSummary,
     addChapter,
     deleteChapter,
@@ -622,7 +587,7 @@ export const useAI = () => {
     topic: string, 
     summary: string,
     context: string, 
-    onSuccess: (content: Content) => void
+    onSuccess: (content: string) => void
   ) => {
     setLoadingId(subId);
     try {

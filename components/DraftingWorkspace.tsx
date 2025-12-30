@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Menu, Book, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2, ChevronRight, ChevronDown, LayoutList, FileText, ChevronLeft, AlignLeft } from 'lucide-react';
-import { WorkbookRegistry, ChapterUnit, SectionUnit, SubsectionUnit, Content, ExerciseUnit, WorkbookManifest } from '../types';
+import { Menu, Book, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2, ChevronRight, ChevronDown, LayoutList, FileText, ChevronLeft, AlignLeft, Files, X } from 'lucide-react';
+import { WorkbookRegistry, ChapterUnit, SectionUnit, SubsectionUnit, SubsectionPage, ExerciseUnit, WorkbookManifest } from '../types';
 import { useAI } from '../hooks';
 
 interface WorkspaceProps {
@@ -9,9 +9,11 @@ interface WorkspaceProps {
   isFrontMatter: boolean;
   isBackMatter: boolean;
   onNav: (target: string) => void;
-  onUpdateContent: (id: string, c: Content) => void;
+  onUpdateContent: (subId: string, pageId: string, content: string) => void;
   onUpdateManifest: (field: string, value: any) => void;
   onUpdateSubsectionSummary: (id: string, s: string) => void;
+  onAddPage: (subId: string) => void;
+  onDeletePage: (subId: string, pageId: string) => void;
 }
 
 type NavItem = {
@@ -21,7 +23,7 @@ type NavItem = {
 };
 
 export const DraftingWorkspace: React.FC<WorkspaceProps> = ({ 
-  registry, activeUnitId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest, onUpdateSubsectionSummary 
+  registry, activeUnitId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest, onUpdateSubsectionSummary, onAddPage, onDeletePage 
 }) => {
   const [showNav, setShowNav] = useState(true);
 
@@ -85,6 +87,8 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
                 registry={registry} 
                 onUpdateContent={onUpdateContent}
                 onUpdateSubsectionSummary={onUpdateSubsectionSummary}
+                onAddPage={onAddPage}
+                onDeletePage={onDeletePage}
             />
           );
       } else {
@@ -370,6 +374,9 @@ const SectionDraftView: React.FC<{ section: SectionUnit, registry: WorkbookRegis
             {section.subsection_order.map(subId => {
                 const sub = registry.subsections[subId];
                 if(!sub) return null;
+                // Preview first page content
+                const previewText = sub.pages && sub.pages.length > 0 ? sub.pages[0].content : "";
+                
                 return (
                     <button 
                         key={subId}
@@ -378,7 +385,7 @@ const SectionDraftView: React.FC<{ section: SectionUnit, registry: WorkbookRegis
                     >
                         <div className="text-xs font-mono text-gray-400 mb-1">{sub.subsection_number}</div>
                         <div className="font-bold text-gray-800 text-lg group-hover:text-academic-700">{sub.title}</div>
-                        <div className="text-sm text-gray-500 mt-2 line-clamp-2">{sub.content.explanation.substring(0, 150)}...</div>
+                        <div className="text-sm text-gray-500 mt-2 line-clamp-2">{previewText.substring(0, 150)}...</div>
                     </button>
                 )
             })}
@@ -391,23 +398,41 @@ const SubsectionDraftView: React.FC<{
     section: SectionUnit, 
     chapterTitle: string, 
     registry: WorkbookRegistry, 
-    onUpdateContent: (id: string, c: Content) => void,
-    onUpdateSubsectionSummary: (id: string, s: string) => void
-}> = ({ subsection, section, chapterTitle, registry, onUpdateContent, onUpdateSubsectionSummary }) => {
+    onUpdateContent: (subId: string, pageId: string, content: string) => void,
+    onUpdateSubsectionSummary: (id: string, s: string) => void,
+    onAddPage: (subId: string) => void,
+    onDeletePage: (subId: string, pageId: string) => void
+}> = ({ subsection, section, chapterTitle, registry, onUpdateContent, onUpdateSubsectionSummary, onAddPage, onDeletePage }) => {
     const { expandContent, loadingId } = useAI();
     const isGenerating = loadingId === subsection.subsection_id;
+    const [activePageId, setActivePageId] = useState<string>(subsection.pages[0]?.page_id || "");
+
+    // Ensure active page is valid
+    useEffect(() => {
+        if (!subsection.pages.find(p => p.page_id === activePageId) && subsection.pages.length > 0) {
+            setActivePageId(subsection.pages[0].page_id);
+        }
+    }, [subsection.pages, activePageId]);
+
+    const activePage = subsection.pages.find(p => p.page_id === activePageId) || subsection.pages[0];
 
     const handleGenerate = () => {
+        if(!activePage) return;
         expandContent(subsection.subsection_id, subsection.title, subsection.summary, `${chapterTitle} > ${section.title}`, (newContent) => {
-            onUpdateContent(subsection.subsection_id, newContent);
+            onUpdateContent(subsection.subsection_id, activePage.page_id, newContent);
         });
     };
 
-    const handleExplanationChange = (text: string) => {
-        onUpdateContent(subsection.subsection_id, {
-            ...subsection.content,
-            explanation: text
-        });
+    const handleContentChange = (text: string) => {
+        if(!activePage) return;
+        onUpdateContent(subsection.subsection_id, activePage.page_id, text);
+    };
+    
+    const handleAddPage = () => {
+        onAddPage(subsection.subsection_id);
+        // We'll rely on the effect or next render to switch active page or user can click
+        // But better UX to switch to it. Since ID is generated in hook, we can't switch immediately without predicting ID.
+        // For simplicity, user adds then clicks. Or we can just let them add.
     };
 
     return (
@@ -443,31 +468,57 @@ const SubsectionDraftView: React.FC<{
                     />
                 </div>
 
+                {/* Page Management */}
+                <div className="flex items-center gap-2 border-b border-gray-200 pb-1 overflow-x-auto">
+                    {subsection.pages.map((page, index) => (
+                        <div key={page.page_id} className="relative group">
+                            <button
+                                onClick={() => setActivePageId(page.page_id)}
+                                className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors relative top-px border-t border-r border-l ${
+                                    activePageId === page.page_id 
+                                    ? 'bg-white border-gray-200 text-academic-700 z-10' 
+                                    : 'bg-gray-50 border-transparent text-gray-500 hover:bg-gray-100'
+                                }`}
+                            >
+                                Page {index + 1}
+                            </button>
+                            {subsection.pages.length > 1 && (
+                                <button 
+                                    onClick={(e) => { e.stopPropagation(); onDeletePage(subsection.subsection_id, page.page_id); }}
+                                    className="absolute -top-1 -right-1 bg-red-100 text-red-600 rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
+                                    title="Delete Page"
+                                >
+                                    <X size={10} />
+                                </button>
+                            )}
+                        </div>
+                    ))}
+                    <button 
+                        onClick={handleAddPage}
+                        className="px-3 py-2 text-gray-400 hover:text-academic-600 hover:bg-gray-50 rounded transition-colors"
+                        title="Add Page"
+                    >
+                        <Plus size={16} />
+                    </button>
+                </div>
+
                 {/* Main Content Editor */}
                 <div className="space-y-2">
-                    <label className="text-xs font-bold uppercase text-gray-500 tracking-wider">Page Content</label>
+                    <div className="flex justify-between items-center">
+                        <label className="text-xs font-bold uppercase text-gray-500 tracking-wider">
+                            Page {subsection.pages.findIndex(p => p.page_id === activePageId) + 1} Content
+                        </label>
+                        <span className="text-xs text-gray-400 font-mono">{activePageId}</span>
+                    </div>
+                    
                     <textarea 
-                        value={subsection.content.explanation}
-                        onChange={(e) => handleExplanationChange(e.target.value)}
+                        value={activePage?.content || ""}
+                        onChange={(e) => handleContentChange(e.target.value)}
                         className="w-full min-h-[600px] p-8 bg-white border border-gray-200 rounded-lg shadow-sm outline-none focus:border-academic-400 focus:ring-4 focus:ring-academic-50 text-gray-800 leading-loose resize-y font-serif text-lg"
                         placeholder="The full text content will appear here..."
                     />
                 </div>
                 
-                {/* Examples Editor */}
-                {subsection.content.examples && subsection.content.examples.length > 0 && (
-                    <div className="bg-gray-50 p-6 rounded-lg border border-gray-100">
-                        <h4 className="font-bold text-gray-600 text-xs uppercase mb-3">Key Examples</h4>
-                        <ul className="space-y-3">
-                            {subsection.content.examples.map((ex, i) => (
-                                <li key={i} className="flex gap-3 text-base text-gray-700 bg-white p-3 rounded border border-gray-100 shadow-sm">
-                                    <ArrowRight size={16} className="mt-1 text-academic-400 flex-shrink-0" />
-                                    {ex}
-                                </li>
-                            ))}
-                        </ul>
-                    </div>
-                )}
             </div>
 
             {/* Exercises Section */}

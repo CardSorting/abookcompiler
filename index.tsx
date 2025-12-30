@@ -75,7 +75,9 @@ const App = () => {
     updateAuthor, 
     updateInstitution, 
     updateEpistemicStatus,
-    updateSubsectionContent,
+    updateSubsectionPageContent,
+    addSubsectionPage,
+    deleteSubsectionPage,
     updateSubsectionSummary,
     addChapter,
     deleteChapter,
@@ -156,9 +158,11 @@ const App = () => {
             isFrontMatter={isFrontMatter}
             isBackMatter={isBackMatter}
             onNav={handleNavDrafting}
-            onUpdateContent={updateSubsectionContent}
+            onUpdateContent={updateSubsectionPageContent}
             onUpdateManifest={updateManifest}
             onUpdateSubsectionSummary={updateSubsectionSummary}
+            onAddPage={addSubsectionPage}
+            onDeletePage={deleteSubsectionPage}
           />
         );
       case 3:

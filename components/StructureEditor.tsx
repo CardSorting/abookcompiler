@@ -72,10 +72,13 @@ const TEMPLATE_CATEGORIES: TemplateCategory[] = [
           "section_id": "sec_parent_id",
           "subsection_number": "1.1.1",
           "title": "New Subsection",
-          "content": {
-            "explanation": "Main explanation text goes here.",
-            "examples": ["Example 1", "Example 2"]
-          },
+          "summary": "Contextual summary of subsection.",
+          "pages": [
+              {
+                  "page_id": "page_1",
+                  "content": "Content for page 1..."
+              }
+          ],
           "exercise_ids": []
         }
       }
