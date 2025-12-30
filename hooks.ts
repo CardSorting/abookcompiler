@@ -424,9 +424,45 @@ export const useWorkbookRegistry = () => {
              // 1. Chapter
              if (unitObj.chapter_unit) {
                  const u = unitObj.chapter_unit;
+                 
+                 // Initialize arrays if missing
                  if(!u.section_order) u.section_order = [];
                  if(!u.chapter_exercise_ids) u.chapter_exercise_ids = [];
                  if(!u.review_question_ids) u.review_question_ids = [];
+
+                 // Handle Nested Sections Map (Convert to SectionUnits)
+                 if (u.sections && typeof u.sections === 'object') {
+                     const sectionKeys = Object.keys(u.sections);
+                     
+                     // If section_order is missing but sections exist, populate order from keys
+                     if (u.section_order.length === 0) {
+                         u.section_order = sectionKeys;
+                     }
+
+                     sectionKeys.forEach((secId) => {
+                         const secData = u.sections[secId];
+                         // Determine numbering based on order
+                         const idx = u.section_order.indexOf(secId);
+                         const secNum = idx !== -1 ? `${u.chapter_number}.${idx + 1}` : "";
+
+                         // Construct the SectionUnit
+                         const newSec: SectionUnit = {
+                             section_id: secId,
+                             chapter_id: u.chapter_id,
+                             section_number: secNum,
+                             title: secData.title || "Untitled Section",
+                             subsection_order: [],
+                             // Map 'body' to summary if available, as per user's JSON structure
+                             summary: secData.summary || secData.body || ""
+                         };
+                         
+                         next.sections[secId] = newSec;
+                         updateCount++;
+                     });
+                     
+                     // Clean up the non-standard property
+                     delete u.sections;
+                 }
                  
                  next.chapters[u.chapter_id] = u;
                  if (!next.manifest.chapter_order.includes(u.chapter_id)) {
@@ -435,7 +471,7 @@ export const useWorkbookRegistry = () => {
                  updateCount++;
              }
              
-             // 2. Section
+             // 2. Section (Standalone)
              if (unitObj.section_unit) {
                  const u = unitObj.section_unit;
                  if(!u.subsection_order) u.subsection_order = [];
