@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book, FileJson, Copy, Grid } from 'lucide-react';
+import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book, FileJson, Copy } from 'lucide-react';
 import { WorkbookRegistry } from '../types';
 
 interface StructureEditorProps {
@@ -26,12 +26,13 @@ const TEMPLATE_CATEGORIES: TemplateCategory[] = [
     items: {
       "Introductory Protocol": {
         "front_matter": {
-          "preface": "Enter your preface text here...",
+          "preface": "This workbook serves as a comprehensive guide to the subject matter, providing structured learning paths and interactive assessments.",
           "learning_objectives": [
-            "Objective 1",
-            "Objective 2"
+            "Understand the core concepts of the subject.",
+            "Apply theoretical knowledge to practical scenarios.",
+            "Evaluate complex case studies using the provided frameworks."
           ],
-          "usage_instructions": "Instructions for using this workbook."
+          "usage_instructions": "Proceed through chapters sequentially. Complete all exercises before moving to the next section."
         }
       }
     }
@@ -194,11 +195,31 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                 </div>
             </div>
             <div className="p-4 flex gap-2 flex-wrap">
-                {['Title Page', 'Preface', 'Learning Objectives', 'Usage Instructions'].map((item) => (
-                    <span key={item} className="px-2 py-1 bg-white border border-academic-200 rounded text-xs text-academic-700 font-medium shadow-sm">
-                        {item}
+                {/* Title Page Indicator */}
+                <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
+                    <span className={registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? "text-green-600" : ""}>
+                         {registry.manifest.title && registry.manifest.title !== "Untitled Workbook" ? <Check size={10} /> : <AlertCircle size={10} />}
                     </span>
-                ))}
+                    Title Page
+                </div>
+
+                {/* Preface Indicator */}
+                <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.preface ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
+                    {registry.manifest.front_matter.preface ? <Check size={10} className="text-green-600" /> : null}
+                    Preface {registry.manifest.front_matter.preface ? `(${registry.manifest.front_matter.preface.length} chars)` : '(Empty)'}
+                </div>
+
+                {/* Learning Objectives Indicator */}
+                <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.learning_objectives.length > 0 ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
+                    {registry.manifest.front_matter.learning_objectives.length > 0 ? <Check size={10} className="text-green-600" /> : null}
+                    Learning Objectives ({registry.manifest.front_matter.learning_objectives.length})
+                </div>
+                
+                 {/* Usage Instructions Indicator */}
+                <div className={`px-2 py-1 border rounded text-xs font-medium shadow-sm flex items-center gap-1 ${registry.manifest.front_matter.usage_instructions ? "bg-white border-academic-200 text-academic-700" : "bg-gray-50 border-gray-200 text-gray-400"}`}>
+                    {registry.manifest.front_matter.usage_instructions ? <Check size={10} className="text-green-600" /> : null}
+                    Usage Instructions
+                </div>
             </div>
         </div>
 
@@ -414,10 +435,6 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                                                 {JSON.stringify(template, null, 2)}
                                             </pre>
                                             <div className="invisible">
-                                                {/* Invisible spacer to give height to the relative container if needed, 
-                                                    but usually fixed height or aspect ratio is better for grid uniformity. 
-                                                    Here we just let flex grow but min height is good. 
-                                                */}
                                                 <pre className="p-3 text-[9px] opacity-0">{JSON.stringify(template, null, 2)}</pre>
                                             </div>
                                         </div>
