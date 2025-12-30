@@ -285,13 +285,20 @@ export const useWorkbookRegistry = () => {
     setRegistry(prev => {
         const next = { ...prev };
         // Deep copies of mutable structures
-        next.manifest = { ...prev.manifest, chapter_order: [...prev.manifest.chapter_order], glossary_ids: [...prev.manifest.glossary_ids] };
+        next.manifest = { 
+            ...prev.manifest, 
+            chapter_order: [...prev.manifest.chapter_order], 
+            glossary_ids: [...prev.manifest.glossary_ids],
+            reference_ids: [...prev.manifest.reference_ids],
+            front_matter: { ...prev.manifest.front_matter }
+        };
         next.chapters = { ...prev.chapters };
         next.sections = { ...prev.sections };
         next.subsections = { ...prev.subsections };
         next.exercises = { ...prev.exercises };
         next.review_questions = { ...prev.review_questions };
         next.glossary = { ...prev.glossary };
+        next.references = { ...prev.references };
 
         units.forEach((unitObj: any) => {
              // 1. Chapter
@@ -377,6 +384,25 @@ export const useWorkbookRegistry = () => {
                  if(!next.manifest.glossary_ids.includes(u.glossary_id)) {
                      next.manifest.glossary_ids.push(u.glossary_id);
                  }
+                 updateCount++;
+             }
+
+             // 7. Reference
+             if (unitObj.reference_unit) {
+                 const u = unitObj.reference_unit;
+                 next.references[u.reference_id] = u;
+                 if(!next.manifest.reference_ids.includes(u.reference_id)) {
+                     next.manifest.reference_ids.push(u.reference_id);
+                 }
+                 updateCount++;
+             }
+
+             // 8. Front Matter (Update)
+             if (unitObj.front_matter) {
+                 next.manifest.front_matter = {
+                     ...next.manifest.front_matter,
+                     ...unitObj.front_matter
+                 };
                  updateCount++;
              }
         });

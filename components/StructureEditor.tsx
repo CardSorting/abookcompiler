@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book } from 'lucide-react';
+import { LayoutList, Layers, Plus, Trash2, Import, X, Check, AlertCircle, BookOpen, Book, FileJson, Copy, Grid } from 'lucide-react';
 import { WorkbookRegistry } from '../types';
 
 interface StructureEditorProps {
@@ -13,19 +13,128 @@ interface StructureEditorProps {
   onImportUnit: (json: string) => { success: boolean, message: string };
 }
 
+type TemplateCategory = {
+  category: string;
+  description: string;
+  items: Record<string, any>;
+};
+
+const TEMPLATE_CATEGORIES: TemplateCategory[] = [
+  {
+    category: "Front Matter",
+    description: "Standard Introductory Protocol",
+    items: {
+      "Introductory Protocol": {
+        "front_matter": {
+          "preface": "Enter your preface text here...",
+          "learning_objectives": [
+            "Objective 1",
+            "Objective 2"
+          ],
+          "usage_instructions": "Instructions for using this workbook."
+        }
+      }
+    }
+  },
+  {
+    category: "Core Structure",
+    description: "Hierarchical Units",
+    items: {
+      "Chapter Unit": {
+        "chapter_unit": {
+          "chapter_id": "ch_custom_id",
+          "chapter_number": 1,
+          "title": "New Chapter",
+          "chapter_objectives": ["Objective 1", "Objective 2"],
+          "section_order": [],
+          "chapter_exercise_ids": [],
+          "review_question_ids": [],
+          "status": "draft"
+        }
+      },
+      "Section Unit": {
+        "section_unit": {
+          "section_id": "sec_custom_id",
+          "chapter_id": "ch_parent_id",
+          "section_number": "1.1",
+          "title": "New Section",
+          "subsection_order": [],
+          "summary": "Brief summary of the section."
+        }
+      },
+      "Subsection Unit": {
+        "subsection_unit": {
+          "subsection_id": "sub_custom_id",
+          "section_id": "sec_parent_id",
+          "subsection_number": "1.1.1",
+          "title": "New Subsection",
+          "content": {
+            "explanation": "Main explanation text goes here.",
+            "examples": ["Example 1", "Example 2"]
+          },
+          "exercise_ids": []
+        }
+      }
+    }
+  },
+  {
+    category: "Learning Activities",
+    description: "Interactive Assessments",
+    items: {
+      "Exercise Unit": {
+        "exercise_unit": {
+          "exercise_id": "ex_custom_id",
+          "type": "essay",
+          "prompt": "What is the answer?",
+          "epistemic_intent": "recall"
+        }
+      },
+      "Review Question Unit": {
+        "review_question_unit": {
+          "review_question_id": "rq_custom_id",
+          "chapter_id": "ch_parent_id",
+          "prompt": "Review question prompt?"
+        }
+      }
+    }
+  },
+  {
+    category: "Back Matter",
+    description: "Supplementary Reference Protocol",
+    items: {
+      "Glossary Unit": {
+        "glossary_unit": {
+          "glossary_id": "gl_custom_id",
+          "term": "Term Name",
+          "definition": "Definition of the term."
+        }
+      },
+      "Reference Unit": {
+        "reference_unit": {
+          "reference_id": "ref_custom_id",
+          "citation": "Author, A. (Year). Title. City: Publisher.",
+          "usage_note": "Recommended reading"
+        }
+      }
+    }
+  }
+];
+
 export const StructureEditor: React.FC<StructureEditorProps> = ({ 
     registry, 
     onAddChapter, 
     onDeleteChapter,
     onUpdateChapterTitle,
-    onAddSection,
+    onAddSection, 
     onDeleteSection,
     onUpdateSectionTitle,
     onImportUnit
 }) => {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isTemplateModalOpen, setIsTemplateModalOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importResult, setImportResult] = useState<{ success: boolean, message: string } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const handleImport = () => {
       const result = onImportUnit(importText);
@@ -39,6 +148,12 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
       }
   };
 
+  const handleCopyTemplate = (key: string, template: any) => {
+      navigator.clipboard.writeText(JSON.stringify(template, null, 2));
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+  };
+
   return (
     <div className="max-w-5xl mx-auto animate-fade-in p-6 relative pb-20">
       <div className="flex justify-between items-end mb-6">
@@ -47,6 +162,12 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
           <p className="text-gray-500 text-sm mt-1">Visualize the structural hierarchy of your protocol units.</p>
         </div>
         <div className="flex items-center gap-4">
+            <button 
+               onClick={() => setIsTemplateModalOpen(true)}
+               className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-sm font-medium hover:bg-gray-50 transition-colors shadow-sm"
+            >
+               <FileJson size={16} /> JSON Templates
+            </button>
             <button 
                onClick={() => setIsImportModalOpen(true)}
                className="flex items-center gap-2 px-3 py-1.5 bg-white border border-gray-300 text-gray-700 rounded text-sm font-medium hover:bg-gray-50 transition-colors shadow-sm"
@@ -238,6 +359,80 @@ export const StructureEditor: React.FC<StructureEditorProps> = ({
                         className="px-6 py-2 bg-academic-700 text-white font-medium rounded shadow hover:bg-academic-800 disabled:opacity-50 transition-colors"
                     >
                         Import Unit
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
+
+      {/* Templates Modal */}
+      {isTemplateModalOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+            <div className="bg-white rounded-xl shadow-2xl max-w-5xl w-full flex flex-col max-h-[90vh]">
+                <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-gray-50 rounded-t-xl">
+                    <div className="flex items-center gap-2">
+                         <FileJson size={20} className="text-academic-700"/>
+                         <div>
+                            <h3 className="font-bold text-lg text-academic-900 leading-none">Unit JSON Templates</h3>
+                            <p className="text-xs text-gray-500 mt-0.5">Copy these structures to import content.</p>
+                         </div>
+                    </div>
+                    <button onClick={() => setIsTemplateModalOpen(false)} className="text-gray-400 hover:text-gray-600">
+                        <X size={20} />
+                    </button>
+                </div>
+                <div className="flex-1 overflow-y-auto bg-gray-50 p-6 space-y-8">
+                    {TEMPLATE_CATEGORIES.map((cat) => (
+                        <section key={cat.category}>
+                            <div className="flex items-center gap-3 mb-4">
+                                <div className="h-px bg-gray-300 flex-1" />
+                                <h4 className="font-serif font-bold text-academic-800 flex flex-col items-center">
+                                    <span className="text-lg">{cat.category}</span>
+                                    <span className="text-[10px] text-gray-400 font-sans uppercase tracking-widest">{cat.description}</span>
+                                </h4>
+                                <div className="h-px bg-gray-300 flex-1" />
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {Object.entries(cat.items).map(([name, template]) => (
+                                    <div key={name} className="bg-white border border-gray-200 rounded-lg p-3 shadow-sm hover:shadow-md transition-shadow flex flex-col group">
+                                        <div className="flex justify-between items-center mb-2">
+                                            <h5 className="font-bold text-academic-700 text-xs uppercase tracking-wide">{name}</h5>
+                                            <button
+                                                onClick={() => handleCopyTemplate(name, template)}
+                                                className={`flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded border transition-all ${
+                                                    copiedKey === name
+                                                        ? 'bg-green-100 border-green-200 text-green-700'
+                                                        : 'bg-gray-50 border-gray-200 text-gray-500 group-hover:border-academic-300 group-hover:text-academic-700'
+                                                }`}
+                                            >
+                                                {copiedKey === name ? <Check size={12} /> : <Copy size={12} />}
+                                                {copiedKey === name ? 'COPIED' : 'COPY'}
+                                            </button>
+                                        </div>
+                                        <div className="relative flex-1 bg-gray-50 rounded border border-gray-100 overflow-hidden">
+                                            <pre className="absolute inset-0 p-3 text-[9px] leading-relaxed font-mono text-gray-600 overflow-auto">
+                                                {JSON.stringify(template, null, 2)}
+                                            </pre>
+                                            <div className="invisible">
+                                                {/* Invisible spacer to give height to the relative container if needed, 
+                                                    but usually fixed height or aspect ratio is better for grid uniformity. 
+                                                    Here we just let flex grow but min height is good. 
+                                                */}
+                                                <pre className="p-3 text-[9px] opacity-0">{JSON.stringify(template, null, 2)}</pre>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    ))}
+                </div>
+                <div className="p-4 border-t border-gray-200 flex justify-end bg-gray-50 rounded-b-xl">
+                    <button
+                        onClick={() => setIsTemplateModalOpen(false)}
+                        className="px-6 py-2 bg-white border border-gray-300 text-gray-700 font-medium rounded shadow-sm hover:bg-gray-50 transition-colors"
+                    >
+                        Close Templates
                     </button>
                 </div>
             </div>

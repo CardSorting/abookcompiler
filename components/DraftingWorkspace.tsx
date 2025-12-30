@@ -86,7 +86,7 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
   );
 };
 
-const FrontMatterView = ({ manifest, onUpdateManifest }: { manifest: WorkbookManifest, onUpdateManifest: (f: string, v: any) => void }) => {
+const FrontMatterView: React.FC<{ manifest: WorkbookManifest, onUpdateManifest: (f: string, v: any) => void }> = ({ manifest, onUpdateManifest }) => {
   const fm = manifest.front_matter;
 
   const updateFM = (field: string, value: any) => {
@@ -169,7 +169,7 @@ const FrontMatterView = ({ manifest, onUpdateManifest }: { manifest: WorkbookMan
   );
 };
 
-const BackMatterView = ({ registry }: { registry: WorkbookRegistry }) => (
+const BackMatterView: React.FC<{ registry: WorkbookRegistry }> = ({ registry }) => (
   <div className="space-y-12 animate-fade-in">
     <section>
       <h2 className="text-3xl font-serif font-bold border-b border-gray-200 pb-2 mb-6">Glossary</h2>
@@ -212,7 +212,7 @@ const BackMatterView = ({ registry }: { registry: WorkbookRegistry }) => (
   </div>
 );
 
-const ChapterView = ({ registry, chapter, onUpdateContent }: { registry: WorkbookRegistry, chapter: ChapterUnit, onUpdateContent: (id: string, c: Content) => void }) => {
+const ChapterView: React.FC<{ registry: WorkbookRegistry, chapter: ChapterUnit, onUpdateContent: (id: string, c: Content) => void }> = ({ registry, chapter, onUpdateContent }) => {
   const { expandContent, loadingId } = useAI();
 
   const handleExpand = (subId: string, topic: string) => {
@@ -299,7 +299,7 @@ const ChapterView = ({ registry, chapter, onUpdateContent }: { registry: Workboo
   );
 };
 
-const ExerciseView = ({ exercise }: { exercise: ExerciseUnit }) => {
+const ExerciseView: React.FC<{ exercise: ExerciseUnit }> = ({ exercise }) => {
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState(false);
