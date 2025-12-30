@@ -12,11 +12,23 @@ export class AIService {
     this.ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
   }
 
-  async expandSubsection(topic: string, context: string): Promise<Content | null> {
+  async expandSubsection(topic: string, summary: string, context: string): Promise<Content | null> {
     try {
-      const prompt = `Write a detailed academic explanation and 2 examples for the topic: "${topic}". 
-      Context: Chapter "${context}". 
-      Format: JSON with fields 'explanation' (string) and 'examples' (array of strings).`;
+      const prompt = `
+      You are an academic author. Your task is to write a comprehensive, full-length educational text for a workbook subsection.
+      
+      Topic: "${topic}"
+      Context: ${context}
+      
+      Summary/Brief: "${summary}"
+      
+      Instructions:
+      1. Expand the provided summary into a detailed explanation (approx 300-500 words).
+      2. Ensure the tone is academic yet accessible.
+      3. Include 2-3 specific, practical examples that illustrate the concept.
+      
+      Format: JSON with fields 'explanation' (string) and 'examples' (array of strings).
+      `;
 
       const response = await this.ai.models.generateContent({
         model: 'gemini-3-flash-preview',

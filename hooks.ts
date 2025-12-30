@@ -206,6 +206,7 @@ const RegistryModifiers = {
           section_id: sectionId,
           subsection_number: nextNum,
           title: "New Untitled Subsection",
+          summary: "",
           content: { explanation: "", examples: [] },
           exercise_ids: []
       };
@@ -306,6 +307,19 @@ export const useWorkbookRegistry = () => {
         [subsectionId]: {
           ...prev.subsections[subsectionId],
           content: newContent
+        }
+      }
+    }));
+  };
+  
+  const updateSubsectionSummary = (subsectionId: string, summary: string) => {
+    setRegistry(prev => ({
+      ...prev,
+      subsections: {
+        ...prev.subsections,
+        [subsectionId]: {
+          ...prev.subsections[subsectionId],
+          summary
         }
       }
     }));
@@ -494,6 +508,7 @@ export const useWorkbookRegistry = () => {
              if (unitObj.subsection_unit) {
                  const u = unitObj.subsection_unit;
                  if(!u.exercise_ids) u.exercise_ids = [];
+                 if(!u.summary) u.summary = "";
 
                  next.subsections[u.subsection_id] = u;
                  const sec = next.sections[u.section_id];
@@ -581,6 +596,7 @@ export const useWorkbookRegistry = () => {
     updateInstitution,
     updateEpistemicStatus,
     updateSubsectionContent,
+    updateSubsectionSummary,
     addChapter,
     deleteChapter,
     updateChapterTitle,
@@ -604,12 +620,13 @@ export const useAI = () => {
   const expandContent = async (
     subId: string, 
     topic: string, 
+    summary: string,
     context: string, 
     onSuccess: (content: Content) => void
   ) => {
     setLoadingId(subId);
     try {
-      const content = await aiService.expandSubsection(topic, context);
+      const content = await aiService.expandSubsection(topic, summary, context);
       if (content) {
         onSuccess(content);
       }

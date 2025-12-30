@@ -76,6 +76,7 @@ const App = () => {
     updateInstitution, 
     updateEpistemicStatus,
     updateSubsectionContent,
+    updateSubsectionSummary,
     addChapter,
     deleteChapter,
     updateChapterTitle,
@@ -157,6 +158,7 @@ const App = () => {
             onNav={handleNavDrafting}
             onUpdateContent={updateSubsectionContent}
             onUpdateManifest={updateManifest}
+            onUpdateSubsectionSummary={updateSubsectionSummary}
           />
         );
       case 3:

@@ -59,7 +59,8 @@ export interface SubsectionUnit {
   section_id: string;
   subsection_number: string;
   title: string;
-  content: Content;
+  summary: string; // The intent/brief for the subsection
+  content: Content; // The full expanded text
   exercise_ids: string[]; // List of Exercise IDs
 }
 

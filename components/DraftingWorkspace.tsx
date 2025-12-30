@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Menu, Book, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2, ChevronRight, ChevronDown, LayoutList, FileText, ChevronLeft } from 'lucide-react';
+import { Menu, Book, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2, ChevronRight, ChevronDown, LayoutList, FileText, ChevronLeft, AlignLeft } from 'lucide-react';
 import { WorkbookRegistry, ChapterUnit, SectionUnit, SubsectionUnit, Content, ExerciseUnit, WorkbookManifest } from '../types';
 import { useAI } from '../hooks';
 
@@ -11,6 +11,7 @@ interface WorkspaceProps {
   onNav: (target: string) => void;
   onUpdateContent: (id: string, c: Content) => void;
   onUpdateManifest: (field: string, value: any) => void;
+  onUpdateSubsectionSummary: (id: string, s: string) => void;
 }
 
 type NavItem = {
@@ -20,7 +21,7 @@ type NavItem = {
 };
 
 export const DraftingWorkspace: React.FC<WorkspaceProps> = ({ 
-  registry, activeUnitId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest 
+  registry, activeUnitId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest, onUpdateSubsectionSummary 
 }) => {
   const [showNav, setShowNav] = useState(true);
 
@@ -82,7 +83,8 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
                 section={parentSec}
                 chapterTitle={parentCh?.title}
                 registry={registry} 
-                onUpdateContent={onUpdateContent} 
+                onUpdateContent={onUpdateContent}
+                onUpdateSubsectionSummary={onUpdateSubsectionSummary}
             />
           );
       } else {
@@ -384,12 +386,19 @@ const SectionDraftView: React.FC<{ section: SectionUnit, registry: WorkbookRegis
     </div>
 );
 
-const SubsectionDraftView: React.FC<{ subsection: SubsectionUnit, section: SectionUnit, chapterTitle: string, registry: WorkbookRegistry, onUpdateContent: (id: string, c: Content) => void }> = ({ subsection, section, chapterTitle, registry, onUpdateContent }) => {
+const SubsectionDraftView: React.FC<{ 
+    subsection: SubsectionUnit, 
+    section: SectionUnit, 
+    chapterTitle: string, 
+    registry: WorkbookRegistry, 
+    onUpdateContent: (id: string, c: Content) => void,
+    onUpdateSubsectionSummary: (id: string, s: string) => void
+}> = ({ subsection, section, chapterTitle, registry, onUpdateContent, onUpdateSubsectionSummary }) => {
     const { expandContent, loadingId } = useAI();
     const isGenerating = loadingId === subsection.subsection_id;
 
     const handleGenerate = () => {
-        expandContent(subsection.subsection_id, subsection.title, `${chapterTitle} > ${section.title}`, (newContent) => {
+        expandContent(subsection.subsection_id, subsection.title, subsection.summary, `${chapterTitle} > ${section.title}`, (newContent) => {
             onUpdateContent(subsection.subsection_id, newContent);
         });
     };
@@ -408,35 +417,51 @@ const SubsectionDraftView: React.FC<{ subsection: SubsectionUnit, section: Secti
                     <div className="text-xs font-mono text-gray-400 mb-1">{section.section_number} {section.title} &gt; {subsection.subsection_number}</div>
                     <h2 className="text-2xl font-serif font-bold text-gray-900">{subsection.title}</h2>
                 </div>
-                <button 
-                    onClick={handleGenerate}
-                    disabled={isGenerating}
-                    className="flex items-center gap-2 text-xs font-bold text-academic-600 bg-academic-50 px-3 py-1.5 rounded hover:bg-academic-100 disabled:opacity-50 transition-colors"
-                >
-                    {isGenerating ? <RotateCcw className="animate-spin" size={14} /> : <Sparkles size={14} />}
-                    {isGenerating ? "Generating..." : "Auto-Draft Content"}
-                </button>
             </div>
 
-            <div className="space-y-6">
+            <div className="grid gap-6">
+                {/* Summary / Intent Field */}
+                <div className="bg-academic-50 p-4 rounded-lg border border-academic-100">
+                    <div className="flex justify-between items-center mb-2">
+                        <label className="text-xs font-bold uppercase text-academic-700 tracking-wider flex items-center gap-2">
+                            <AlignLeft size={14}/> Page Intent / Summary
+                        </label>
+                        <button 
+                            onClick={handleGenerate}
+                            disabled={isGenerating || !subsection.summary}
+                            className="flex items-center gap-2 text-xs font-bold text-white bg-academic-600 px-3 py-1.5 rounded hover:bg-academic-700 disabled:opacity-50 transition-colors shadow-sm"
+                        >
+                            {isGenerating ? <RotateCcw className="animate-spin" size={14} /> : <Sparkles size={14} />}
+                            {isGenerating ? "Drafting..." : "Generate Full Page"}
+                        </button>
+                    </div>
+                    <textarea 
+                        value={subsection.summary}
+                        onChange={(e) => onUpdateSubsectionSummary(subsection.subsection_id, e.target.value)}
+                        className="w-full h-24 p-3 bg-white border border-gray-300 rounded text-sm text-gray-700 focus:border-academic-500 focus:ring-1 focus:ring-academic-500 outline-none resize-none"
+                        placeholder="Briefly describe what this subsection should cover..."
+                    />
+                </div>
+
+                {/* Main Content Editor */}
                 <div className="space-y-2">
-                    <label className="text-xs font-bold uppercase text-gray-500 tracking-wider">Content</label>
+                    <label className="text-xs font-bold uppercase text-gray-500 tracking-wider">Page Content</label>
                     <textarea 
                         value={subsection.content.explanation}
                         onChange={(e) => handleExplanationChange(e.target.value)}
-                        className="w-full min-h-[300px] p-6 bg-white border border-gray-200 rounded-lg shadow-sm outline-none focus:border-academic-400 focus:ring-4 focus:ring-academic-50 text-gray-800 leading-relaxed resize-y font-serif text-lg"
-                        placeholder="Start writing the explanation here..."
+                        className="w-full min-h-[600px] p-8 bg-white border border-gray-200 rounded-lg shadow-sm outline-none focus:border-academic-400 focus:ring-4 focus:ring-academic-50 text-gray-800 leading-loose resize-y font-serif text-lg"
+                        placeholder="The full text content will appear here..."
                     />
                 </div>
                 
-                {/* Examples Editor could be expanded here, simplified for now */}
+                {/* Examples Editor */}
                 {subsection.content.examples && subsection.content.examples.length > 0 && (
-                    <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
-                        <h4 className="font-bold text-gray-600 text-xs uppercase mb-3">Examples</h4>
-                        <ul className="space-y-2">
+                    <div className="bg-gray-50 p-6 rounded-lg border border-gray-100">
+                        <h4 className="font-bold text-gray-600 text-xs uppercase mb-3">Key Examples</h4>
+                        <ul className="space-y-3">
                             {subsection.content.examples.map((ex, i) => (
-                                <li key={i} className="flex gap-2 text-sm text-gray-700 bg-white p-2 rounded border border-gray-100 shadow-sm">
-                                    <ArrowRight size={14} className="mt-1 text-academic-400 flex-shrink-0" />
+                                <li key={i} className="flex gap-3 text-base text-gray-700 bg-white p-3 rounded border border-gray-100 shadow-sm">
+                                    <ArrowRight size={16} className="mt-1 text-academic-400 flex-shrink-0" />
                                     {ex}
                                 </li>
                             ))}
@@ -447,7 +472,7 @@ const SubsectionDraftView: React.FC<{ subsection: SubsectionUnit, section: Secti
 
             {/* Exercises Section */}
             {subsection.exercise_ids.length > 0 && (
-                <div className="mt-8 pt-8 border-t-2 border-dashed border-gray-200">
+                <div className="mt-12 pt-8 border-t-2 border-dashed border-gray-200">
                     <h3 className="font-bold text-lg text-gray-800 mb-4 flex items-center gap-2">
                         <Edit3 size={18} /> Exercises
                     </h3>
