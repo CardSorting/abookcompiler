@@ -89,8 +89,8 @@ const App = () => {
   } = useWorkbookRegistry();
 
   // Navigation State for Drafting
-  // Initialize with empty string if no chapters exist
-  const [activeChapterId, setActiveChapterId] = useState<string>(DEFAULT_REGISTRY.manifest.chapter_order[0] || "");
+  // Initialize with empty string if no chapters exist. Using activeUnitId to track Chapter, Section, or Subsection.
+  const [activeUnitId, setActiveUnitId] = useState<string>(DEFAULT_REGISTRY.manifest.chapter_order[0] || "");
   const [isFrontMatter, setIsFrontMatter] = useState(false);
   const [isBackMatter, setIsBackMatter] = useState(false);
 
@@ -98,15 +98,15 @@ const App = () => {
     if (target === 'front') {
         setIsFrontMatter(true);
         setIsBackMatter(false);
-        setActiveChapterId("");
+        setActiveUnitId("");
     } else if (target === 'back') {
         setIsFrontMatter(false);
         setIsBackMatter(true);
-        setActiveChapterId("");
+        setActiveUnitId("");
     } else {
         setIsFrontMatter(false);
         setIsBackMatter(false);
-        setActiveChapterId(target);
+        setActiveUnitId(target);
     }
   };
 
@@ -151,7 +151,7 @@ const App = () => {
         return (
           <DraftingWorkspace 
             registry={registry} 
-            activeChapterId={activeChapterId}
+            activeUnitId={activeUnitId}
             isFrontMatter={isFrontMatter}
             isBackMatter={isBackMatter}
             onNav={handleNavDrafting}

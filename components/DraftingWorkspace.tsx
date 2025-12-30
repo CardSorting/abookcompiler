@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
-import { Menu, Book, CheckCircle, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2 } from 'lucide-react';
-import { WorkbookRegistry, ChapterUnit, Content, ExerciseUnit, WorkbookManifest } from '../types';
+import React, { useState, useMemo, useEffect } from 'react';
+import { Menu, Book, RotateCcw, Sparkles, ArrowRight, Edit3, MessageSquare, Plus, Trash2, ChevronRight, ChevronDown, LayoutList, FileText, ChevronLeft } from 'lucide-react';
+import { WorkbookRegistry, ChapterUnit, SectionUnit, SubsectionUnit, Content, ExerciseUnit, WorkbookManifest } from '../types';
 import { useAI } from '../hooks';
 
 interface WorkspaceProps {
   registry: WorkbookRegistry;
-  activeChapterId: string;
+  activeUnitId: string;
   isFrontMatter: boolean;
   isBackMatter: boolean;
   onNav: (target: string) => void;
@@ -13,52 +13,178 @@ interface WorkspaceProps {
   onUpdateManifest: (field: string, value: any) => void;
 }
 
+type NavItem = {
+    id: string;
+    title: string;
+    type: 'front' | 'back' | 'chapter' | 'section' | 'subsection';
+};
+
 export const DraftingWorkspace: React.FC<WorkspaceProps> = ({ 
-  registry, activeChapterId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest 
+  registry, activeUnitId, isFrontMatter, isBackMatter, onNav, onUpdateContent, onUpdateManifest 
 }) => {
   const [showNav, setShowNav] = useState(true);
-  const currentChapter = registry.chapters[activeChapterId];
+
+  // Flatten the hierarchy for linear navigation (Next/Prev)
+  const flatNavigation = useMemo(() => {
+    const list: NavItem[] = [];
+    list.push({ id: 'front', title: 'Front Matter', type: 'front' });
+
+    registry.manifest.chapter_order.forEach(chId => {
+        const ch = registry.chapters[chId];
+        if(!ch) return;
+        list.push({ id: chId, title: `Chapter ${ch.chapter_number}`, type: 'chapter' });
+
+        ch.section_order.forEach(secId => {
+            const sec = registry.sections[secId];
+            if(!sec) return;
+            list.push({ id: secId, title: `${sec.section_number} ${sec.title}`, type: 'section' });
+
+            sec.subsection_order.forEach(subId => {
+                const sub = registry.subsections[subId];
+                if(!sub) return;
+                list.push({ id: subId, title: sub.title, type: 'subsection' });
+            });
+        });
+    });
+
+    list.push({ id: 'back', title: 'Back Matter', type: 'back' });
+    return list;
+  }, [registry]);
+
+  const currentIndex = flatNavigation.findIndex(item => {
+      if (isFrontMatter) return item.id === 'front';
+      if (isBackMatter) return item.id === 'back';
+      return item.id === activeUnitId;
+  });
+
+  const prevItem = currentIndex > 0 ? flatNavigation[currentIndex - 1] : null;
+  const nextItem = currentIndex < flatNavigation.length - 1 ? flatNavigation[currentIndex + 1] : null;
+
+  // Determine current view type and data
+  let currentView = null;
+  if (isFrontMatter) {
+      currentView = <FrontMatterView manifest={registry.manifest} onUpdateManifest={onUpdateManifest} />;
+  } else if (isBackMatter) {
+      currentView = <BackMatterView registry={registry} />;
+  } else {
+      const ch = registry.chapters[activeUnitId];
+      const sec = registry.sections[activeUnitId];
+      const sub = registry.subsections[activeUnitId];
+
+      if (ch) currentView = <ChapterDraftView chapter={ch} registry={registry} onNav={onNav} />;
+      else if (sec) currentView = <SectionDraftView section={sec} registry={registry} onNav={onNav} />;
+      else if (sub) {
+          const parentSec = registry.sections[sub.section_id];
+          const parentCh = registry.chapters[parentSec?.chapter_id || ''];
+          currentView = (
+            <SubsectionDraftView 
+                subsection={sub} 
+                section={parentSec}
+                chapterTitle={parentCh?.title}
+                registry={registry} 
+                onUpdateContent={onUpdateContent} 
+            />
+          );
+      } else {
+          currentView = <div className="flex items-center justify-center h-full text-gray-400 italic">Select a unit to begin drafting</div>;
+      }
+  }
 
   return (
     <div className="flex w-full h-full animate-fade-in">
-      <aside className={`${showNav ? 'w-72' : 'w-0'} bg-white border-r border-gray-200 transition-all duration-300 overflow-y-auto flex-shrink-0 relative z-10`}>
-        <div className="p-6">
+      {/* Sidebar */}
+      <aside className={`${showNav ? 'w-80' : 'w-0'} bg-white border-r border-gray-200 transition-all duration-300 overflow-y-auto flex-shrink-0 relative z-10`}>
+        <div className="p-6 pb-20">
           <div className="mb-6">
-             <h3 className="font-bold text-gray-400 text-xs uppercase tracking-wider mb-2">Drafting Navigation</h3>
-             <h2 className="font-serif font-bold text-academic-900 leading-tight">{registry.manifest.title}</h2>
+             <h3 className="font-bold text-gray-400 text-xs uppercase tracking-wider mb-2">Protocol Outline</h3>
+             <h2 className="font-serif font-bold text-academic-900 leading-tight truncate">{registry.manifest.title || "Untitled"}</h2>
           </div>
           
           <nav className="space-y-1">
-             <button
-               onClick={() => onNav('front')} 
-               className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors ${isFrontMatter ? 'bg-academic-100 text-academic-900 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}
-             >
-               Front Matter
-             </button>
+             <NavItemButton 
+                active={isFrontMatter} 
+                onClick={() => onNav('front')} 
+                label="Front Matter" 
+                icon={<Book size={14} />} 
+             />
+
              {registry.manifest.chapter_order.map((chapterId) => {
                const chapter = registry.chapters[chapterId];
                if (!chapter) return null;
+               const isActiveCh = activeUnitId === chapterId;
+               const isChildActive = flatNavigation.some(i => i.id === activeUnitId && (i.type === 'section' || i.type === 'subsection') && (registry.sections[activeUnitId]?.chapter_id === chapterId || registry.subsections[activeUnitId] && registry.sections[registry.subsections[activeUnitId].section_id]?.chapter_id === chapterId));
+               const expanded = isActiveCh || isChildActive;
+
                return (
-                <button
-                    key={chapterId}
-                    onClick={() => onNav(chapterId)}
-                    className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-start gap-2 ${activeChapterId === chapterId ? 'bg-academic-100 text-academic-900 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}
-                >
-                    <span className="opacity-50 font-mono mt-0.5">{chapter.chapter_number}.</span>
-                    <span>{chapter.title}</span>
-                </button>
+                <div key={chapterId} className="space-y-1">
+                    <button
+                        onClick={() => onNav(chapterId)}
+                        className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-center gap-2 group ${isActiveCh ? 'bg-academic-100 text-academic-900 font-semibold' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <div className={`w-5 h-5 flex items-center justify-center rounded transition-colors ${isActiveCh ? 'bg-academic-200 text-academic-800' : 'bg-gray-100 text-gray-400 group-hover:bg-gray-200'}`}>
+                           <span className="font-serif font-bold text-xs">{chapter.chapter_number}</span>
+                        </div>
+                        <span className="truncate">{chapter.title}</span>
+                    </button>
+
+                    {expanded && (
+                        <div className="ml-3 pl-3 border-l border-gray-200 space-y-1">
+                            {chapter.section_order.map(secId => {
+                                const sec = registry.sections[secId];
+                                if (!sec) return null;
+                                const isActiveSec = activeUnitId === secId;
+                                const isSubActive = flatNavigation.some(i => i.id === activeUnitId && i.type === 'subsection' && registry.subsections[activeUnitId]?.section_id === secId);
+                                const secExpanded = isActiveSec || isSubActive;
+
+                                return (
+                                    <div key={secId}>
+                                        <button
+                                            onClick={() => onNav(secId)}
+                                            className={`w-full text-left px-2 py-1.5 text-xs rounded-md transition-colors flex items-center gap-2 ${isActiveSec ? 'bg-blue-50 text-blue-800 font-medium' : 'text-gray-600 hover:bg-gray-50'}`}
+                                        >
+                                            <LayoutList size={12} className={isActiveSec ? 'text-blue-500' : 'text-gray-400'} />
+                                            <span className="truncate flex-1">{sec.section_number} {sec.title}</span>
+                                        </button>
+
+                                        {secExpanded && (
+                                            <div className="ml-3 pl-2 border-l border-gray-100 space-y-0.5 mt-1 mb-1">
+                                                {sec.subsection_order.map(subId => {
+                                                    const sub = registry.subsections[subId];
+                                                    if (!sub) return null;
+                                                    const isActiveSub = activeUnitId === subId;
+                                                    return (
+                                                        <button
+                                                            key={subId}
+                                                            onClick={() => onNav(subId)}
+                                                            className={`w-full text-left px-2 py-1 text-xs rounded-md transition-colors flex items-center gap-2 ${isActiveSub ? 'bg-academic-50 text-academic-700 font-medium' : 'text-gray-500 hover:text-gray-800'}`}
+                                                        >
+                                                            <div className={`w-1 h-1 rounded-full ${isActiveSub ? 'bg-academic-500' : 'bg-gray-300'}`} />
+                                                            <span className="truncate">{sub.title}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
                );
              })}
-             <button
-               onClick={() => onNav('back')} 
-               className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors ${isBackMatter ? 'bg-academic-100 text-academic-900 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}
-             >
-               Back Matter
-             </button>
+
+             <NavItemButton 
+                active={isBackMatter} 
+                onClick={() => onNav('back')} 
+                label="Back Matter" 
+                icon={<Book size={14} />} 
+             />
           </nav>
         </div>
       </aside>
 
+      {/* Toggle Sidebar */}
       <button 
         onClick={() => setShowNav(!showNav)}
         className="absolute left-4 top-4 z-20 p-2 bg-white rounded shadow border border-gray-200 text-gray-500 hover:text-academic-700"
@@ -66,50 +192,71 @@ export const DraftingWorkspace: React.FC<WorkspaceProps> = ({
         <Menu size={16} />
       </button>
 
-      <div className="flex-1 bg-gray-100 overflow-y-auto p-4 md:p-8 flex justify-center">
-        <div className="max-w-4xl w-full bg-paper min-h-[90vh] p-8 md:p-16 workbook-shadow relative text-ink mb-20">
-            {isFrontMatter && <FrontMatterView manifest={registry.manifest} onUpdateManifest={onUpdateManifest} />}
-            {isBackMatter && <BackMatterView registry={registry} />}
-            {!isFrontMatter && !isBackMatter && currentChapter && (
-              <ChapterView 
-                registry={registry}
-                chapter={currentChapter} 
-                onUpdateContent={onUpdateContent} 
-              />
-            )}
-            {!isFrontMatter && !isBackMatter && !currentChapter && (
-              <div className="flex items-center justify-center h-full text-gray-400 italic">Select a chapter to begin drafting</div>
-            )}
+      {/* Main Content Area */}
+      <div className="flex-1 bg-gray-100 overflow-y-auto p-4 md:p-8 flex justify-center relative">
+        <div className="max-w-4xl w-full bg-paper min-h-[85vh] p-8 md:p-16 workbook-shadow relative text-ink mb-24 flex flex-col">
+            
+            <div className="flex-1">
+                {currentView}
+            </div>
+
+            {/* Pagination Controls */}
+            <div className="mt-16 pt-8 border-t border-gray-200 flex justify-between items-center text-sm">
+                {prevItem ? (
+                    <button 
+                        onClick={() => onNav(prevItem.id)}
+                        className="flex items-center gap-2 text-gray-500 hover:text-academic-700 transition-colors group px-3 py-2 rounded hover:bg-gray-50"
+                    >
+                        <ArrowRight size={16} className="rotate-180 group-hover:-translate-x-1 transition-transform" />
+                        <div className="text-left">
+                            <div className="text-[10px] uppercase font-bold tracking-wider opacity-60">Previous</div>
+                            <div className="font-serif font-medium">{prevItem.title}</div>
+                        </div>
+                    </button>
+                ) : <div />}
+
+                {nextItem ? (
+                    <button 
+                        onClick={() => onNav(nextItem.id)}
+                        className="flex items-center gap-2 text-gray-500 hover:text-academic-700 transition-colors group px-3 py-2 rounded hover:bg-gray-50 text-right"
+                    >
+                        <div className="text-right">
+                            <div className="text-[10px] uppercase font-bold tracking-wider opacity-60">Next</div>
+                            <div className="font-serif font-medium">{nextItem.title}</div>
+                        </div>
+                        <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                    </button>
+                ) : <div />}
+            </div>
         </div>
       </div>
     </div>
   );
 };
 
+// --- Helper Components ---
+
+const NavItemButton = ({ active, onClick, label, icon }: { active: boolean, onClick: () => void, label: string, icon: React.ReactNode }) => (
+    <button
+        onClick={onClick}
+        className={`w-full text-left px-3 py-2 text-sm rounded-md transition-colors flex items-center gap-2 ${active ? 'bg-academic-100 text-academic-900 font-semibold' : 'text-gray-600 hover:bg-gray-50'}`}
+    >
+        <span className={active ? 'text-academic-700' : 'text-gray-400'}>{icon}</span>
+        <span>{label}</span>
+    </button>
+);
+
 const FrontMatterView: React.FC<{ manifest: WorkbookManifest, onUpdateManifest: (f: string, v: any) => void }> = ({ manifest, onUpdateManifest }) => {
   const fm = manifest.front_matter;
+  const updateFM = (field: string, value: any) => onUpdateManifest('front_matter', { ...fm, [field]: value });
 
-  const updateFM = (field: string, value: any) => {
-    onUpdateManifest('front_matter', {
-      ...fm,
-      [field]: value
-    });
-  };
-
-  const addObjective = () => {
-    updateFM('learning_objectives', [...fm.learning_objectives, "New Objective"]);
-  };
-
+  const addObjective = () => updateFM('learning_objectives', [...fm.learning_objectives, "New Objective"]);
   const updateObjective = (idx: number, val: string) => {
     const newObjs = [...fm.learning_objectives];
     newObjs[idx] = val;
     updateFM('learning_objectives', newObjs);
   };
-
-  const removeObjective = (idx: number) => {
-    const newObjs = fm.learning_objectives.filter((_, i) => i !== idx);
-    updateFM('learning_objectives', newObjs);
-  };
+  const removeObjective = (idx: number) => updateFM('learning_objectives', fm.learning_objectives.filter((_, i) => i !== idx));
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -169,6 +316,151 @@ const FrontMatterView: React.FC<{ manifest: WorkbookManifest, onUpdateManifest: 
   );
 };
 
+const ChapterDraftView: React.FC<{ chapter: ChapterUnit, registry: WorkbookRegistry, onNav: (id: string) => void }> = ({ chapter, registry, onNav }) => (
+    <div className="animate-fade-in space-y-8">
+        <div className="border-b-4 border-academic-200 pb-6">
+            <h1 className="text-5xl font-serif font-bold text-academic-900 mb-2">
+                <span className="block text-xl text-academic-500 font-sans font-bold tracking-widest uppercase mb-1">Chapter {chapter.chapter_number}</span>
+                {chapter.title}
+            </h1>
+        </div>
+        <div className="bg-blue-50 p-6 rounded-lg border-l-4 border-blue-400">
+            <h3 className="font-bold text-blue-900 mb-2">Chapter Objectives</h3>
+            <ul className="list-disc pl-5 space-y-1 text-blue-800">
+                {chapter.chapter_objectives.map((obj, i) => <li key={i}>{obj}</li>)}
+            </ul>
+        </div>
+        <div>
+            <h3 className="text-xl font-bold text-gray-800 mb-4">Table of Contents</h3>
+            <div className="space-y-2">
+                {chapter.section_order.map(secId => {
+                    const sec = registry.sections[secId];
+                    if(!sec) return null;
+                    return (
+                        <button 
+                            key={secId} 
+                            onClick={() => onNav(secId)}
+                            className="w-full text-left p-4 bg-white border border-gray-200 rounded hover:border-academic-300 hover:shadow-sm transition-all flex justify-between items-center group"
+                        >
+                            <div>
+                                <span className="font-bold text-academic-600 mr-2">{sec.section_number}</span>
+                                <span className="font-serif text-gray-800 font-medium group-hover:text-academic-800">{sec.title}</span>
+                            </div>
+                            <ArrowRight size={16} className="text-gray-300 group-hover:text-academic-500 transform group-hover:translate-x-1 transition-all" />
+                        </button>
+                    )
+                })}
+            </div>
+        </div>
+    </div>
+);
+
+const SectionDraftView: React.FC<{ section: SectionUnit, registry: WorkbookRegistry, onNav: (id: string) => void }> = ({ section, registry, onNav }) => (
+    <div className="animate-fade-in space-y-8">
+        <div className="border-b border-gray-200 pb-4">
+             <div className="text-academic-500 font-bold uppercase tracking-widest text-sm mb-1">Section {section.section_number}</div>
+             <h2 className="text-3xl font-serif font-bold text-gray-900">{section.title}</h2>
+        </div>
+        <div className="prose max-w-none text-gray-600 italic border-l-4 border-gray-200 pl-4">
+            {section.summary || "No summary provided for this section."}
+        </div>
+        <div className="grid gap-4 mt-8">
+            {section.subsection_order.map(subId => {
+                const sub = registry.subsections[subId];
+                if(!sub) return null;
+                return (
+                    <button 
+                        key={subId}
+                        onClick={() => onNav(subId)}
+                        className="text-left p-5 bg-gray-50 rounded-lg hover:bg-white hover:shadow-md border border-transparent hover:border-gray-200 transition-all group"
+                    >
+                        <div className="text-xs font-mono text-gray-400 mb-1">{sub.subsection_number}</div>
+                        <div className="font-bold text-gray-800 text-lg group-hover:text-academic-700">{sub.title}</div>
+                        <div className="text-sm text-gray-500 mt-2 line-clamp-2">{sub.content.explanation.substring(0, 150)}...</div>
+                    </button>
+                )
+            })}
+        </div>
+    </div>
+);
+
+const SubsectionDraftView: React.FC<{ subsection: SubsectionUnit, section: SectionUnit, chapterTitle: string, registry: WorkbookRegistry, onUpdateContent: (id: string, c: Content) => void }> = ({ subsection, section, chapterTitle, registry, onUpdateContent }) => {
+    const { expandContent, loadingId } = useAI();
+    const isGenerating = loadingId === subsection.subsection_id;
+
+    const handleGenerate = () => {
+        expandContent(subsection.subsection_id, subsection.title, `${chapterTitle} > ${section.title}`, (newContent) => {
+            onUpdateContent(subsection.subsection_id, newContent);
+        });
+    };
+
+    const handleExplanationChange = (text: string) => {
+        onUpdateContent(subsection.subsection_id, {
+            ...subsection.content,
+            explanation: text
+        });
+    };
+
+    return (
+        <div className="animate-fade-in space-y-8">
+            <div className="flex justify-between items-start border-b border-gray-200 pb-4">
+                <div>
+                    <div className="text-xs font-mono text-gray-400 mb-1">{section.section_number} {section.title} &gt; {subsection.subsection_number}</div>
+                    <h2 className="text-2xl font-serif font-bold text-gray-900">{subsection.title}</h2>
+                </div>
+                <button 
+                    onClick={handleGenerate}
+                    disabled={isGenerating}
+                    className="flex items-center gap-2 text-xs font-bold text-academic-600 bg-academic-50 px-3 py-1.5 rounded hover:bg-academic-100 disabled:opacity-50 transition-colors"
+                >
+                    {isGenerating ? <RotateCcw className="animate-spin" size={14} /> : <Sparkles size={14} />}
+                    {isGenerating ? "Generating..." : "Auto-Draft Content"}
+                </button>
+            </div>
+
+            <div className="space-y-6">
+                <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase text-gray-500 tracking-wider">Content</label>
+                    <textarea 
+                        value={subsection.content.explanation}
+                        onChange={(e) => handleExplanationChange(e.target.value)}
+                        className="w-full min-h-[300px] p-6 bg-white border border-gray-200 rounded-lg shadow-sm outline-none focus:border-academic-400 focus:ring-4 focus:ring-academic-50 text-gray-800 leading-relaxed resize-y font-serif text-lg"
+                        placeholder="Start writing the explanation here..."
+                    />
+                </div>
+                
+                {/* Examples Editor could be expanded here, simplified for now */}
+                {subsection.content.examples && subsection.content.examples.length > 0 && (
+                    <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                        <h4 className="font-bold text-gray-600 text-xs uppercase mb-3">Examples</h4>
+                        <ul className="space-y-2">
+                            {subsection.content.examples.map((ex, i) => (
+                                <li key={i} className="flex gap-2 text-sm text-gray-700 bg-white p-2 rounded border border-gray-100 shadow-sm">
+                                    <ArrowRight size={14} className="mt-1 text-academic-400 flex-shrink-0" />
+                                    {ex}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+            </div>
+
+            {/* Exercises Section */}
+            {subsection.exercise_ids.length > 0 && (
+                <div className="mt-8 pt-8 border-t-2 border-dashed border-gray-200">
+                    <h3 className="font-bold text-lg text-gray-800 mb-4 flex items-center gap-2">
+                        <Edit3 size={18} /> Exercises
+                    </h3>
+                    {subsection.exercise_ids.map(exId => {
+                        const ex = registry.exercises[exId];
+                        return ex ? <ExerciseView key={exId} exercise={ex} /> : null;
+                    })}
+                </div>
+            )}
+        </div>
+    );
+};
+
 const BackMatterView: React.FC<{ registry: WorkbookRegistry }> = ({ registry }) => (
   <div className="space-y-12 animate-fade-in">
     <section>
@@ -211,93 +503,6 @@ const BackMatterView: React.FC<{ registry: WorkbookRegistry }> = ({ registry }) 
     </section>
   </div>
 );
-
-const ChapterView: React.FC<{ registry: WorkbookRegistry, chapter: ChapterUnit, onUpdateContent: (id: string, c: Content) => void }> = ({ registry, chapter, onUpdateContent }) => {
-  const { expandContent, loadingId } = useAI();
-
-  const handleExpand = (subId: string, topic: string) => {
-    expandContent(subId, topic, chapter.title, (newContent) => {
-      onUpdateContent(subId, newContent);
-    });
-  };
-
-  return (
-    <div className="space-y-12 animate-fade-in">
-       <div className="border-b-4 border-academic-200 pb-4">
-          <h1 className="text-5xl font-serif font-bold text-academic-900 mb-2">
-            <span className="block text-xl text-academic-500 font-sans font-bold tracking-widest uppercase mb-1">Chapter {chapter.chapter_number}</span>
-            {chapter.title}
-          </h1>
-       </div>
-       <div className="bg-blue-50 p-6 rounded-lg border-l-4 border-blue-400">
-         <h3 className="font-bold text-blue-900 mb-2">Objectives</h3>
-         <ul className="list-disc pl-5 space-y-1 text-blue-800">
-            {chapter.chapter_objectives.map((obj, i) => <li key={i}>{obj}</li>)}
-         </ul>
-       </div>
-       <div className="space-y-10">
-          {chapter.section_order.map(secId => {
-              const section = registry.sections[secId];
-              if (!section) return null;
-              return (
-                  <section key={secId}>
-                      <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-baseline gap-3">
-                         <span className="text-academic-300 text-lg">{section.section_number}</span>
-                         {section.title}
-                      </h2>
-                      <p className="text-gray-600 italic mb-6 border-l-2 border-gray-200 pl-4">{section.summary}</p>
-                      <div className="space-y-8 pl-4 border-l border-gray-100">
-                          {section.subsection_order.map(subId => {
-                              const sub = registry.subsections[subId];
-                              if (!sub) return null;
-                              const isExpanding = loadingId === subId;
-                              return (
-                                  <div key={subId} className="group">
-                                      <div className="flex justify-between items-baseline mb-2">
-                                         <h3 className="text-xl font-serif font-bold text-gray-900">
-                                            <span className="text-sm font-sans text-gray-400 mr-2">{sub.subsection_number}</span>
-                                            {sub.title}
-                                         </h3>
-                                         <button 
-                                            onClick={() => handleExpand(subId, sub.title)}
-                                            disabled={isExpanding}
-                                            className="opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-xs font-bold text-academic-600 bg-academic-50 px-2 py-1 rounded hover:bg-academic-100 disabled:opacity-50"
-                                         >
-                                            {isExpanding ? <RotateCcw className="animate-spin" size={12} /> : <Sparkles size={12} />}
-                                            {isExpanding ? "Generating..." : "Expand with AI"}
-                                         </button>
-                                      </div>
-                                      <div className="prose prose-sm max-w-none text-gray-700">
-                                          <p className="mb-4 whitespace-pre-line">{sub.content.explanation}</p>
-                                          {sub.content.examples?.length > 0 && (
-                                              <div className="bg-gray-50 p-4 rounded text-sm border border-gray-100">
-                                                  <span className="font-bold text-gray-500 text-xs uppercase block mb-2">Examples</span>
-                                                  <ul className="space-y-2">
-                                                      {sub.content.examples.map((ex, k) => (
-                                                          <li key={k} className="flex gap-2">
-                                                              <ArrowRight size={14} className="mt-1 text-academic-400 flex-shrink-0" />
-                                                              <span>{ex}</span>
-                                                          </li>
-                                                      ))}
-                                                  </ul>
-                                              </div>
-                                          )}
-                                      </div>
-                                      {sub.exercise_ids?.map(exId => {
-                                        const ex = registry.exercises[exId];
-                                        return ex ? <ExerciseView key={exId} exercise={ex} /> : null;
-                                      })}
-                                  </div>
-                              );
-                          })}
-                      </div>
-                  </section>
-              );
-          })}
-       </div>
-    </div>
-  );
-};
 
 const ExerciseView: React.FC<{ exercise: ExerciseUnit }> = ({ exercise }) => {
   const [answer, setAnswer] = useState("");
